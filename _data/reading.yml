@@ -1,0 +1,9 @@
+# Book shown on the /hi2/ page's reading view. Maintained by hand:
+# update when you finish a book. (The Hi page's book card is still
+# hardcoded separately in _includes/hi-page.html.)
+# published/pages are from the Knopf hardcover edition.
+title: "Martyr!"
+author: Kaveh Akbar
+published: 2024
+pages: 352
+cover: /assets/img/book-martyr.jpg
