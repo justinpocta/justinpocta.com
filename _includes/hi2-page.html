@@ -1,0 +1,1148 @@
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+<style>
+/* Full-screen map page. The map lives in a position:fixed stage behind
+   the (already transparent) masthead, and the info panel/controls float
+   over it. The route is fit into whatever part of the screen the panel
+   and controls DON'T cover (see fitPadding() in the script), so the
+   widgets never sit on top of the route. */
+html, body.page--outside { overflow: hidden; overscroll-behavior: none; }
+body.page--outside .initial-content { margin: 0 !important; }
+
+.out-stage {
+  --out-dock-h: 52px; /* height of the bottom pill and arrows */
+  --out-bg: #ecece9;
+  --out-scrim: 250, 250, 248;
+  --out-panel-bg: rgba(255, 255, 255, 0.82);
+  --out-panel-border: rgba(0, 0, 0, 0.06);
+  --out-text: #1f2326;
+  --out-muted: #6b7075;
+  --out-divider: rgba(0, 0, 0, 0.08);
+  --out-thumb: rgba(0, 0, 0, 0.07);
+  --out-halo: #fff;
+  --out-tiles: grayscale(1) brightness(1.16) contrast(0.72);
+  --out-accent: #FC4C02;
+
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: var(--out-bg);
+  font-family: "IBM Plex Sans", Helvetica, Arial, sans-serif;
+  color: var(--out-text);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .out-stage {
+    --out-bg: #1b1c1d;
+    --out-scrim: 22, 23, 24;
+    --out-panel-bg: rgba(28, 29, 31, 0.78);
+    --out-panel-border: rgba(255, 255, 255, 0.08);
+    --out-text: #f2f2f2;
+    --out-muted: #9a9ea3;
+    --out-divider: rgba(255, 255, 255, 0.1);
+    --out-thumb: rgba(255, 255, 255, 0.16);
+    --out-halo: #111;
+    --out-tiles: grayscale(1) contrast(0.62) invert(1) brightness(1.1);
+  }
+}
+:root[data-theme="dark"] .out-stage {
+  --out-bg: #1b1c1d;
+  --out-scrim: 22, 23, 24;
+  --out-panel-bg: rgba(28, 29, 31, 0.78);
+  --out-panel-border: rgba(255, 255, 255, 0.08);
+  --out-text: #f2f2f2;
+  --out-muted: #9a9ea3;
+  --out-divider: rgba(255, 255, 255, 0.1);
+  --out-thumb: rgba(255, 255, 255, 0.16);
+  --out-halo: #111;
+  --out-tiles: grayscale(1) contrast(0.62) invert(1) brightness(1.1);
+}
+
+/* Masthead text over a dark map (same treatment as the Hi page). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) body.page--outside .masthead .site-title,
+  :root:not([data-theme="light"]) body.page--outside .masthead .greedy-nav a { color: #f0f0f0 !important; }
+  :root:not([data-theme="light"]) body.page--outside .masthead .greedy-nav .hidden-links a { color: #333 !important; }
+  :root:not([data-theme="light"]) body.page--outside .site-title::before { filter: invert(1); }
+}
+:root[data-theme="dark"] body.page--outside .masthead .site-title,
+:root[data-theme="dark"] body.page--outside .masthead .greedy-nav a { color: #f0f0f0 !important; }
+:root[data-theme="dark"] body.page--outside .masthead .greedy-nav .hidden-links a { color: #333 !important; }
+:root[data-theme="dark"] body.page--outside .site-title::before { filter: invert(1); }
+
+.out-map { position: absolute; inset: 0; z-index: 0; background: var(--out-bg); }
+
+/* ---- Reading view: blurred cover fills the screen, crisp cover floats
+   in the open area (placed by layoutBook() in the script, the same way
+   the route is fit around the panel). ---- */
+.out-book, .out-music {
+  position: absolute; inset: 0;
+  z-index: 400;
+  overflow: hidden;
+  background: var(--out-bg); /* the blur fades its own edges; never let the map show through */
+  opacity: 0; visibility: hidden;
+  transition: opacity 0.5s ease, visibility 0s linear 0.5s;
+}
+.out-book.is-active, .out-music.is-active {
+  opacity: 1; visibility: visible;
+  transition: opacity 0.5s ease, visibility 0s;
+}
+.out-blurbg {
+  position: absolute; inset: -150px;
+  background-size: cover; background-position: center;
+  filter: blur(70px) saturate(1.25);
+  transform: scale(1.15);
+}
+.out-blurbg::after {
+  content: ""; position: absolute; inset: 0;
+  background: rgba(var(--out-scrim), 0.45);
+}
+/* ---- Listening view: record sleeve with the vinyl pulled halfway out
+   and spinning. layoutMusic() sizes/places .out-vinyl in the open area;
+   everything inside is in % of the sleeve size (--s). ---- */
+.out-vinyl { position: absolute; }
+.out-sleeve {
+  position: absolute; left: 0; top: 0;
+  width: var(--s); height: var(--s);
+  z-index: 2;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #222;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.35), 0 8px 20px rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  transform: translateY(18px) scale(0.97);
+  transition: opacity 0.5s ease, transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.out-sleeve img {
+  display: block; width: 100%; height: 100%;
+  object-fit: cover; border-radius: 0;
+  opacity: 0; transition: opacity 0.4s ease;
+}
+.out-sleeve img.loaded { opacity: 1; }
+/* Slides out from behind the sleeve after it lands. */
+.out-record {
+  position: absolute;
+  left: calc(var(--s) * 0.03); top: calc(var(--s) * 0.03);
+  width: calc(var(--s) * 0.94); height: calc(var(--s) * 0.94);
+  z-index: 1;
+  border-radius: 50%;
+  transform: translateX(0);
+  transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.3));
+}
+.out-music.is-active .out-sleeve { opacity: 1; transform: none; transition-delay: 0.1s; }
+.out-music.is-active .out-record { transform: translateX(52%); transition-delay: 0.45s; }
+.out-disc {
+  position: absolute; inset: 0;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(circle at 50% 50%, #121212 0 1.5px, #1c1c1c 1.5px 3px);
+}
+.out-music.is-active .out-disc { animation: out-spin 5s linear infinite; }
+@keyframes out-spin { to { transform: rotate(360deg); } }
+.out-disc-label {
+  position: absolute; left: 33%; top: 33%; width: 34%; height: 34%;
+  border-radius: 50%;
+  background: #333 center / cover no-repeat;
+  box-shadow: 0 0 0 calc(var(--s) * 0.012) rgba(0, 0, 0, 0.6);
+}
+/* Spindle hole */
+.out-disc-label::after {
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: 7%; height: 7%; transform: translate(-50%, -50%);
+  border-radius: 50%; background: #0c0c0c;
+}
+/* Light catching the grooves: stays still while the disc turns. */
+.out-record::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 20deg,
+    rgba(255, 255, 255, 0) 0deg, rgba(255, 255, 255, 0.13) 25deg, rgba(255, 255, 255, 0) 55deg,
+    rgba(255, 255, 255, 0) 180deg, rgba(255, 255, 255, 0.09) 205deg, rgba(255, 255, 255, 0) 235deg);
+  -webkit-mask: radial-gradient(circle, transparent 0 17%, #000 17.5%);
+  mask: radial-gradient(circle, transparent 0 17%, #000 17.5%);
+  pointer-events: none;
+}
+
+.out-book-cover {
+  position: absolute;
+  border-radius: 3px 6px 6px 3px;
+  overflow: hidden;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.35), 0 8px 20px rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  transform: translateY(18px) scale(0.97);
+  transition: opacity 0.5s ease, transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.out-book.is-active .out-book-cover { opacity: 1; transform: none; transition-delay: 0.1s; }
+.out-book-cover img {
+  display: block; width: 100%; height: 100%;
+  object-fit: cover;
+  border-radius: 0;
+}
+/* Spine: a soft crease near the left edge so it reads as a book. */
+.out-book-cover::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(to right,
+    rgba(0, 0, 0, 0.22) 0%, rgba(255, 255, 255, 0.16) 1.4%,
+    rgba(0, 0, 0, 0.06) 3.2%, rgba(0, 0, 0, 0) 6%);
+  pointer-events: none;
+}
+
+/* Zoom buttons only make sense on the map. */
+.out-controls { transition: opacity 0.3s ease; }
+.out-stage:not([data-page="map"]) .out-controls { opacity: 0; pointer-events: none; }
+
+/* ---- Photos: edge-to-edge square grid that scrolls on its own. No
+   info panel; the masthead and dock float over the photos. ---- */
+.out-photos {
+  position: absolute; inset: 0;
+  z-index: 400;
+  overflow-x: hidden; overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  background: #111;
+  opacity: 0; visibility: hidden;
+  transition: opacity 0.5s ease, visibility 0s linear 0.5s;
+}
+.out-photos::-webkit-scrollbar { display: none; }
+.out-photos.is-active {
+  opacity: 1; visibility: visible;
+  transition: opacity 0.5s ease, visibility 0s;
+}
+.out-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0;
+}
+@media (max-width: 767px) { .out-photo-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 768px) and (max-width: 1199px) { .out-photo-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 1700px) { .out-photo-grid { grid-template-columns: repeat(5, 1fr); } }
+.out-photo {
+  display: block;
+  position: relative;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  background: #1c1c1c;
+}
+.out-photo img {
+  display: block;
+  width: 100%; height: 100%;
+  object-fit: cover;
+  border-radius: 0;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+.out-photo img.loaded { opacity: 1; }
+
+/* End of the grid: link out to the full Flickr profile, plus a size
+   picker for testing. Bottom padding lets it scroll up clear of the dock. */
+.out-photos-foot {
+  padding: 40px 20px calc(var(--out-dock-h, 52px) + 64px);
+  display: flex; flex-direction: column; align-items: center; gap: 22px;
+}
+.out-photos-foot[hidden] { display: none; }
+.out-photos-more {
+  margin: 0;
+  text-align: center;
+  font-size: 0.95rem; font-weight: 600;
+}
+.out-photo-sizes {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
+  font-size: 0.78rem;
+}
+.out-photo-sizes-label { color: #8a8a8a; align-self: center; margin-right: 4px; }
+.out-photo-sizes button {
+  appearance: none; -webkit-appearance: none;
+  min-width: 44px; height: 32px; padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: transparent;
+  color: #cfcfcf;
+  font: inherit; font-weight: 600;
+  cursor: pointer;
+}
+.out-photo-sizes button:hover { border-color: rgba(255, 255, 255, 0.5); color: #fff; }
+.out-photo-sizes button[aria-pressed="true"] { background: #f2f2f2; border-color: #f2f2f2; color: #111; }
+.out-photo-sizes button:focus-visible { outline: 2px solid var(--out-accent); outline-offset: 2px; }
+.out-photos-more a {
+  color: #f2f2f2 !important;
+  text-decoration: none !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.35);
+  padding-bottom: 2px;
+  transition: color 0.2s, border-color 0.2s;
+}
+.out-photos-more a:hover { color: #fff !important; border-bottom-color: #fff; }
+.out-photos-more a:focus-visible { outline: 2px solid var(--out-accent); outline-offset: 4px; }
+.out-photos-msg {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  color: #999; font-size: 0.9rem;
+}
+
+/* Info panel isn't used on the photos page. */
+body.page-loaded .out-stage[data-page="photos"] .out-panel {
+  opacity: 0; visibility: hidden; transform: translateY(8px);
+  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s linear 0.25s;
+}
+
+/* Over photos: darker fade at the top and white nav text. */
+.out-scrim::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0));
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.out-stage[data-page="photos"] .out-scrim { background: none; }
+.out-stage[data-page="photos"] .out-scrim::after { opacity: 1; }
+body.out-onphoto .masthead .site-title,
+body.out-onphoto .masthead .greedy-nav a { color: #f4f4f4 !important; }
+body.out-onphoto .masthead .greedy-nav .hidden-links a { color: #333 !important; }
+body.out-onphoto .site-title::before { filter: invert(1); }
+body.out-onphoto .greedy-nav__toggle .navicon,
+body.out-onphoto .greedy-nav__toggle .navicon::before,
+body.out-onphoto .greedy-nav__toggle .navicon::after { background: #f4f4f4 !important; }
+.out-map .leaflet-tile-pane { filter: var(--out-tiles); }
+/* The site rounds every <img> (8px), which leaves light "+" specks where
+   four map tiles meet. Square them back up. */
+.out-map .leaflet-tile { border-radius: 0; }
+.out-map .leaflet-control-attribution {
+  font-size: 9px;
+  background: rgba(var(--out-scrim), 0.65);
+  color: var(--out-muted);
+}
+.out-map .leaflet-control-attribution a { color: inherit; }
+.out-route-halo { stroke: var(--out-halo); }
+
+/* Soft fade behind the masthead so nav text stays readable on any map. */
+.out-scrim {
+  position: absolute; left: 0; right: 0; top: 0;
+  height: 150px;
+  background: linear-gradient(to bottom, rgba(var(--out-scrim), 0.92), rgba(var(--out-scrim), 0));
+  pointer-events: none;
+  z-index: 500;
+}
+
+.out-visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+/* ---- Info panel ---- */
+.out-panel {
+  position: absolute;
+  z-index: 1000;
+  left: 0;
+  /* Vertically centered in the open band between the masthead and the
+     dock (32px + dock height from the bottom) -- the same band the route,
+     book and record are centered in, so their middles line up. */
+  top: var(--out-mast-h, 80px);
+  bottom: calc(32px + var(--out-dock-h, 52px));
+  height: fit-content;
+  margin: auto 0;
+  width: 380px;
+  box-sizing: border-box;
+  /* Left padding matches the masthead's 32px so the title lines up
+     with the logo. Flush to the screen edge, so only the right side is
+     rounded and there's no left border. */
+  padding: 22px 24px 22px 32px;
+  border-radius: 0 18px 18px 0;
+  background: var(--out-panel-bg);
+  border: 1px solid var(--out-panel-border);
+  border-left: 0;
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.5s ease-out 0.25s, transform 0.5s ease-out 0.25s;
+}
+body.page-loaded .out-panel { opacity: 1; transform: none; }
+
+/* ---- Bottom-center dock: prev arrow, current-page pill, next arrow ---- */
+.out-dock {
+  position: absolute;
+  z-index: 1000;
+  left: 0; right: 0; bottom: 32px;
+  display: flex; justify-content: center; align-items: center; gap: 8px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.5s ease-out 0.35s;
+}
+body.page-loaded .out-dock { opacity: 1; }
+.out-dock [hidden] { display: none !important; }
+
+/* Names the page you're on; the arrows move between pages. */
+.out-pagepill {
+  width: 230px; height: var(--out-dock-h);
+  box-sizing: border-box;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--out-panel-bg);
+  border: 1px solid var(--out-panel-border);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.06);
+  font-size: 0.85rem; font-weight: 600;
+  color: var(--out-text);
+}
+.out-pagepill > span {
+  height: 100%;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  border-radius: 999px;
+  background: var(--out-thumb);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+.out-pagepill i { color: var(--out-accent); }
+.out-dock .is-entering { animation: out-pop 0.3s cubic-bezier(0.3, 1.3, 0.5, 1); }
+@keyframes out-pop { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+.out-dock > * { pointer-events: auto; }
+
+/* Prev/next arrows either side of the pill, stepping through PAGES. */
+.out-page-btn {
+  appearance: none; -webkit-appearance: none;
+  flex: 0 0 auto;
+  /* Same height as the pill, and round. */
+  width: var(--out-dock-h); height: var(--out-dock-h);
+  display: flex; align-items: center; justify-content: center;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--out-panel-border);
+  background: var(--out-panel-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.06);
+  color: var(--out-text);
+  cursor: pointer;
+  transition: color 0.2s, transform 0.15s;
+}
+.out-page-btn:hover { color: var(--out-accent); }
+.out-page-btn:active { transform: scale(0.94); }
+.out-page-btn:focus-visible { outline: 2px solid var(--out-accent); outline-offset: 2px; }
+.out-page-btn:disabled { opacity: 0.4; cursor: default; }
+
+.out-body { transition: opacity 0.18s ease, transform 0.18s ease; }
+.out-body.is-swapping { opacity: 0; transform: translateY(4px); }
+
+.out-title {
+  margin: 0;
+  font-family: inherit;
+  font-size: 1.55rem; font-weight: 700; line-height: 1.15;
+  color: var(--out-text);
+  letter-spacing: -0.01em;
+}
+/* Way-finding: only shows up once the map has been moved off the route
+   (see updateFindRoute() in the script), so it costs no space otherwise. */
+.out-title-row { display: flex; align-items: center; gap: 8px; }
+.out-findroute {
+  appearance: none; -webkit-appearance: none;
+  flex: 0 0 auto;
+  width: 28px; height: 28px;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0; border: 0; border-radius: 999px;
+  background: rgba(252, 76, 2, 0.12);
+  color: var(--out-accent);
+  cursor: pointer;
+  opacity: 0; visibility: hidden;
+  transform: scale(0.6);
+  transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1), visibility 0s linear 0.25s;
+}
+.out-findroute.is-visible {
+  opacity: 1; visibility: visible; transform: none;
+  transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1), visibility 0s;
+}
+.out-findroute:hover { background: rgba(252, 76, 2, 0.2); }
+.out-findroute:focus-visible { outline: 2px solid var(--out-accent); outline-offset: 2px; }
+
+/* Date sits under the title in plain sentence case, like the Hi page's
+   Strava cards -- no all-caps label above the title. */
+.out-date {
+  margin: 5px 0 0;
+  font-size: 0.85rem; line-height: 1.3;
+  color: var(--out-muted);
+}
+
+.out-stats {
+  margin: 18px 0 0;
+  display: grid;
+  grid-template-columns: auto auto auto;
+  justify-content: space-between;
+  column-gap: 12px;
+  border-top: 1px solid var(--out-divider);
+  padding-top: 14px;
+}
+.out-stats > div { min-width: 0; }
+.out-stats--book { justify-content: start; column-gap: 28px; }
+.out-stats--music dd.out-fav {
+  max-width: 9.5em; overflow: hidden; text-overflow: ellipsis;
+}
+.out-stats[hidden] { display: none; }
+.out-stats > div + div { padding-left: 12px; border-left: 1px solid var(--out-divider); }
+.out-stats dt {
+  font-size: 0.8rem; font-weight: 400;
+  color: var(--out-muted);
+  margin: 0;
+}
+.out-stats dd {
+  margin: 4px 0 0;
+  font-size: 1.2rem; font-weight: 600; line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--out-text);
+  white-space: nowrap;
+}
+.out-stats dd small {
+  margin-left: 1px;
+  font-size: 0.7rem; font-weight: 500;
+  color: var(--out-muted);
+}
+
+/* ---- Map controls ---- */
+.out-controls {
+  position: absolute;
+  z-index: 1000;
+  right: 32px; bottom: 32px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.out-icon-btn {
+  appearance: none; -webkit-appearance: none;
+  width: 40px; height: 40px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 12px;
+  border: 1px solid var(--out-panel-border);
+  background: var(--out-panel-bg);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  color: var(--out-text);
+  cursor: pointer;
+  padding: 0;
+}
+.out-icon-btn:hover { color: var(--out-accent); }
+.out-icon-btn:focus-visible { outline: 2px solid var(--out-accent); outline-offset: 2px; }
+
+/* ---- Mobile: panel becomes a bottom sheet ---- */
+@media (max-width: 767px) {
+  .out-dock { bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
+  .out-pagepill { width: 200px; }
+  .out-panel {
+    left: 12px; right: 12px; top: auto;
+    margin: 0;
+    bottom: calc(90px + env(safe-area-inset-bottom, 0px)); /* dock: 26 + 52 + 12 gap */
+    width: auto;
+    padding: 16px 18px;
+    border-radius: 18px;
+    border-left: 1px solid var(--out-panel-border);
+  }
+  .out-title { font-size: 1.3rem; }
+  .out-stats { margin-top: 14px; padding-top: 12px; }
+  .out-stats dd { font-size: 1.1rem; }
+  .out-controls { display: none; }
+  .out-scrim { height: 110px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .out-panel, .out-dock, .out-body, .out-findroute,
+  .out-book, .out-book-cover, .out-controls, .out-photos, .out-photo img,
+  .out-music, .out-sleeve, .out-record { transition: none; }
+  .out-music.is-active .out-disc { animation: none; }
+  .out-dock .is-entering { animation: none; }
+}
+</style>
+
+<h1 class="out-visually-hidden">Recent rides, runs and reading</h1>
+
+<div class="out-stage" id="out-stage">
+  <div class="out-map" id="out-map" aria-label="Map of the selected activity's route" role="img"></div>
+  {% if site.data.reading.title %}
+  <div class="out-book" id="out-book" aria-hidden="true">
+    <div class="out-blurbg" style="background-image: url('{{ site.data.reading.cover | relative_url }}');"></div>
+    <div class="out-book-cover" id="out-book-cover">
+      <img src="{{ site.data.reading.cover | relative_url }}" alt="Cover of {{ site.data.reading.title | escape }} by {{ site.data.reading.author | escape }}">
+    </div>
+  </div>
+  {% endif %}
+  {% if site.data.listening.album %}
+  <div class="out-music" id="out-music" aria-hidden="true">
+    <div class="out-blurbg" id="out-music-bg"></div>
+    <div class="out-vinyl" id="out-vinyl">
+      <div class="out-record" aria-hidden="true">
+        <div class="out-disc"><div class="out-disc-label" id="out-disc-label"></div></div>
+      </div>
+      <div class="out-sleeve">
+        <img id="out-music-art" alt="{{ site.data.listening.album | escape }} by {{ site.data.listening.artist | escape }}">
+      </div>
+    </div>
+  </div>
+  {% endif %}
+  <div class="out-photos" id="out-photos" aria-hidden="true" aria-label="Recent photos">
+    <div class="out-photo-grid" id="out-photo-grid"></div>
+    <div class="out-photos-foot" id="out-photos-foot" hidden>
+      <p class="out-photos-more">
+        <a href="https://photos.justinpocta.com" target="_blank" rel="noopener">View More on Flickr <span aria-hidden="true">&rarr;</span></a>
+      </p>
+      <!-- Testing only: force the grid to N photos across. -->
+      <div class="out-photo-sizes" role="group" aria-label="Photos per row">
+        <span class="out-photo-sizes-label">Grid</span>
+        <button type="button" data-cols="auto" aria-pressed="true">Auto</button>
+        <button type="button" data-cols="1" aria-pressed="false">1x1</button>
+        <button type="button" data-cols="2" aria-pressed="false">2x2</button>
+        <button type="button" data-cols="3" aria-pressed="false">3x3</button>
+        <button type="button" data-cols="4" aria-pressed="false">4x4</button>
+        <button type="button" data-cols="5" aria-pressed="false">5x5</button>
+        <button type="button" data-cols="6" aria-pressed="false">6x6</button>
+      </div>
+    </div>
+  </div>
+  <div class="out-scrim" aria-hidden="true"></div>
+
+  <section class="out-panel" id="out-panel">
+    <div class="out-body" id="out-body" aria-live="polite">
+      <div class="out-title-row">
+        <h2 class="out-title" id="out-title">&nbsp;</h2>
+        <button type="button" class="out-findroute" id="out-findroute" data-recenter aria-label="Back to route" title="Back to route">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>
+        </button>
+      </div>
+      <p class="out-date" id="out-date">&nbsp;</p>
+      <dl class="out-stats" id="out-stats-route">
+        <div><dt>Distance</dt><dd><span id="out-dist">-</span><small>mi</small></dd></div>
+        <div><dt>Time</dt><dd id="out-time">-</dd></div>
+        <div><dt id="out-rate-label">Pace</dt><dd><span id="out-rate">-</span><small id="out-rate-unit"></small></dd></div>
+      </dl>
+      <dl class="out-stats out-stats--book" id="out-stats-book" hidden>
+        <div><dt>Published</dt><dd id="out-book-published">-</dd></div>
+        <div><dt>Pages</dt><dd id="out-book-pages">-</dd></div>
+      </dl>
+      <dl class="out-stats out-stats--music" id="out-stats-music" hidden>
+        <div><dt>Favorite track</dt><dd class="out-fav" id="out-music-fav">-</dd></div>
+        <div><dt>Released</dt><dd id="out-music-released">-</dd></div>
+        <div><dt>Tracks</dt><dd id="out-music-tracks">-</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <div class="out-dock" id="out-dock">
+    <button type="button" class="out-page-btn" data-page="-1" aria-label="Previous">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+    <div class="out-pagepill" id="out-pill">
+      <span id="out-pill-chip"><i class="fas fa-biking" id="out-pill-icon" aria-hidden="true"></i><span id="out-pill-label">Ride</span></span>
+    </div>
+    <button type="button" class="out-page-btn" data-page="1" aria-label="Next">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+    </button>
+  </div>
+
+  <div class="out-controls" id="out-controls">
+    <button type="button" class="out-icon-btn" data-zoom="1" aria-label="Zoom in">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button type="button" class="out-icon-btn" data-zoom="-1" aria-label="Zoom out">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+    </button>
+  </div>
+</div>
+
+{% assign sd = site.data.strava %}{% assign out_keys = "ride,run" | split: "," %}
+<script type="application/json" id="out-data">{
+  {% for k in out_keys %}{% assign a = sd[k] %}"{{ k }}": {% if a %}{"name": {{ a.name | jsonify }}, "distance": {{ a.distance | default: 0 }}, "moving_time": {{ a.moving_time | default: 0 }}, "start_date": {{ a.start_date | jsonify }}, "map_polyline": {{ a.map_polyline | jsonify }}}{% else %}null{% endif %}{% unless forloop.last %},{% endunless %}
+  {% endfor %},
+  "music": {% if site.data.listening.album %}{"album": {{ site.data.listening.album | jsonify }}, "artist": {{ site.data.listening.artist | jsonify }}, "favorite_track": {{ site.data.listening.favorite_track | jsonify }}}{% else %}null{% endif %},
+  "book": {% if site.data.reading.title %}{"title": {{ site.data.reading.title | jsonify }}, "author": {{ site.data.reading.author | jsonify }}, "published": {{ site.data.reading.published | jsonify }}, "pages": {{ site.data.reading.pages | jsonify }}}{% else %}null{% endif %}
+}</script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+  var raw = document.getElementById('out-data');
+  var data;
+  try { data = JSON.parse(raw.textContent) || {}; } catch (e) { data = {}; }
+
+  var KEYS = ['ride', 'run'];
+  var GAP = 36; // breathing room between the route and any overlay
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var available = KEYS.filter(function (k) { return data[k] && data[k].map_polyline; });
+  var BOOK = data.book && data.book.title ? data.book : null;
+  var MUSIC = data.music && data.music.album ? data.music : null;
+  if (!available.length && !BOOK) {
+    document.getElementById('out-title').textContent = 'No activities yet';
+    return;
+  }
+
+  // ---- helpers ----
+  function decodePolyline(enc) {
+    var pts = [], i = 0, lat = 0, lng = 0;
+    while (i < enc.length) {
+      var b, shift = 0, result = 0;
+      do { b = enc.charCodeAt(i++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+      lat += (result & 1) ? ~(result >> 1) : (result >> 1);
+      shift = result = 0;
+      do { b = enc.charCodeAt(i++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+      lng += (result & 1) ? ~(result >> 1) : (result >> 1);
+      pts.push([lat / 1e5, lng / 1e5]);
+    }
+    return pts;
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtDuration(s) {
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.round(s % 60);
+    // Numbers only, so building HTML here is safe; units get the small style.
+    return h > 0 ? h + '<small>h</small> ' + m + '<small>m</small>'
+                 : m + '<small>m</small> ' + pad2(sec) + '<small>s</small>';
+  }
+  function fmtDate(iso) {
+    if (!iso) return '';
+    return new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  }
+
+  // Keep the panel clear of the masthead: measure it with offsetTop/
+  // offsetHeight, which ignore the masthead's slide-in transform.
+  var stage = document.getElementById('out-stage');
+  var masthead = document.querySelector('.masthead');
+  function mastBottom() { return masthead ? masthead.offsetTop + masthead.offsetHeight : 0; }
+  function syncMastHeight() { stage.style.setProperty('--out-mast-h', mastBottom() + 'px'); }
+  syncMastHeight();
+
+  // ---- map ----
+  var map = L.map('out-map', {
+    zoomControl: false,
+    attributionControl: true,
+    zoomSnap: 0.25,
+    zoomDelta: 0.5,
+    wheelPxPerZoomLevel: 140,
+  });
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    subdomains: 'abc',
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  }).addTo(map);
+  map.attributionControl.setPrefix(false);
+
+  var routes = {};
+  available.forEach(function (k) {
+    var pts = decodePolyline(data[k].map_polyline);
+    if (pts.length < 2) return;
+    var halo = L.polyline(pts, { className: 'out-route-halo', weight: 10, opacity: 0.9, lineCap: 'round', lineJoin: 'round', interactive: false });
+    var line = L.polyline(pts, { color: '#FC4C02', weight: 4.5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false });
+    var start = L.circleMarker(pts[0], { radius: 6, color: '#FC4C02', weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false });
+    var end = L.circleMarker(pts[pts.length - 1], { radius: 6, color: '#fff', weight: 2.5, fillColor: '#FC4C02', fillOpacity: 1, interactive: false });
+    routes[k] = { group: L.featureGroup([halo, line, start, end]), halo: halo, line: line, end: end, bounds: line.getBounds() };
+  });
+
+  // Padding that keeps the route out from under the panel and controls.
+  // Wide screens: panel is a column on the left, controls a strip on the
+  // right. Narrow screens: panel is a bottom sheet.
+  function fitPadding() {
+    var W = stage.clientWidth, H = stage.clientHeight;
+    var panel = document.getElementById('out-panel').getBoundingClientRect();
+    var top = mastBottom() + GAP * 0.5;
+    if (panel.bottom > H * 0.6 && panel.width > W * 0.6) {
+      return { tl: [GAP * 0.6, top], br: [GAP * 0.6, H - panel.top + GAP * 0.6] };
+    }
+    var controls = document.getElementById('out-controls').getBoundingClientRect();
+    var dock = document.getElementById('out-dock').getBoundingClientRect();
+    var right = controls.width ? W - controls.left + GAP * 0.5 : GAP;
+    var bottom = dock.height ? H - dock.top + GAP * 0.5 : GAP;
+    return { tl: [panel.right + GAP, top], br: [right, bottom] };
+  }
+  function fit(key, animate) {
+    var p = fitPadding();
+    var opts = { paddingTopLeft: p.tl, paddingBottomRight: p.br, maxZoom: 16 };
+    if (animate && !reduceMotion) {
+      opts.duration = 1.1;
+      map.flyToBounds(routes[key].bounds, opts);
+    } else {
+      map.fitBounds(routes[key].bounds, opts);
+    }
+  }
+
+  // Is the route still sitting comfortably in the open part of the screen?
+  // If the visitor has panned it (partly) off-screen or under the panel,
+  // zoomed in past it, or zoomed way out from it, offer a way back.
+  var findBtn = document.getElementById('out-findroute');
+  function updateFindRoute() {
+    var show = false;
+    if (userMoved && active && routes[active]) {
+      var b = routes[active].bounds;
+      var nw = map.latLngToContainerPoint(b.getNorthWest());
+      var se = map.latLngToContainerPoint(b.getSouthEast());
+      var p = fitPadding();
+      var W = stage.clientWidth, H = stage.clientHeight, tol = GAP * 0.8;
+      var outside = nw.x < p.tl[0] - tol || nw.y < p.tl[1] - tol ||
+                    se.x > W - p.br[0] + tol || se.y > H - p.br[1] + tol;
+      var fitZoom = Math.min(16, map.getBoundsZoom(b, false, L.point(p.tl).add(p.br)));
+      show = outside || map.getZoom() < fitZoom - 1.25;
+    }
+    findBtn.classList.toggle('is-visible', show);
+  }
+  map.on('moveend', updateFindRoute);
+
+  // Draw the route on like a pen stroke, then drop the dash styles so
+  // zooming afterwards (which changes the path length) doesn't break it.
+  function drawIn(r) {
+    r.end.setStyle({ opacity: 0, fillOpacity: 0 });
+    var paths = [r.halo._path, r.line._path].filter(Boolean);
+    if (reduceMotion || !paths.length || !paths[0].getTotalLength) {
+      r.end.setStyle({ opacity: 1, fillOpacity: 1 });
+      return;
+    }
+    var dur = 1400;
+    paths.forEach(function (p) {
+      var len = p.getTotalLength();
+      p.style.transition = 'none';
+      p.style.strokeDasharray = len + ' ' + len;
+      p.style.strokeDashoffset = len;
+      p.getBoundingClientRect();
+      p.style.transition = 'stroke-dashoffset ' + dur + 'ms cubic-bezier(0.45, 0.05, 0.2, 1)';
+      p.style.strokeDashoffset = '0';
+    });
+    clearTimeout(r._t);
+    r._t = setTimeout(function () {
+      paths.forEach(function (p) { p.style.transition = ''; p.style.strokeDasharray = ''; p.style.strokeDashoffset = ''; });
+      r.end.setStyle({ opacity: 1, fillOpacity: 1 });
+    }, dur + 50);
+  }
+
+  // ---- panel ----
+  var body = document.getElementById('out-body');
+  var routeStats = document.getElementById('out-stats-route');
+  var bookStats = document.getElementById('out-stats-book');
+  var musicStats = document.getElementById('out-stats-music');
+  function fillPanel(key) {
+    if (key === 'photos') return; // panel is hidden there
+    routeStats.hidden = !routes[key];
+    bookStats.hidden = key !== 'book';
+    musicStats.hidden = key !== 'music';
+    if (key === 'music') {
+      document.getElementById('out-title').textContent = MUSIC.album;
+      document.getElementById('out-date').textContent = MUSIC.artist || '';
+      document.getElementById('out-music-fav').textContent = MUSIC.favorite_track || '-';
+      document.getElementById('out-music-fav').title = MUSIC.favorite_track || '';
+      document.getElementById('out-music-released').textContent = MUSIC.released || '-';
+      document.getElementById('out-music-tracks').textContent = MUSIC.tracks || '-';
+      return;
+    }
+    if (key === 'book') {
+      document.getElementById('out-title').textContent = BOOK.title;
+      document.getElementById('out-date').textContent = BOOK.author || '';
+      document.getElementById('out-book-published').textContent = BOOK.published || '-';
+      document.getElementById('out-book-pages').textContent = BOOK.pages || '-';
+      return;
+    }
+    var a = data[key];
+    var miles = a.distance / 1609.34;
+    document.getElementById('out-date').textContent = fmtDate(a.start_date);
+    document.getElementById('out-title').textContent = a.name || (key === 'ride' ? 'Ride' : 'Run');
+    document.getElementById('out-dist').textContent = miles.toFixed(1);
+    document.getElementById('out-time').innerHTML = fmtDuration(a.moving_time);
+    if (key === 'run') {
+      var spm = a.moving_time / miles;
+      document.getElementById('out-rate-label').textContent = 'Pace';
+      document.getElementById('out-rate').textContent = Math.floor(spm / 60) + ':' + pad2(Math.round(spm % 60) % 60);
+      document.getElementById('out-rate-unit').textContent = '/mi';
+    } else {
+      document.getElementById('out-rate-label').textContent = 'Speed';
+      document.getElementById('out-rate').textContent = (miles / (a.moving_time / 3600)).toFixed(1);
+      document.getElementById('out-rate-unit').textContent = 'mph';
+    }
+  }
+
+  // Pages the prev/next arrows step through, in order, wrapping around.
+  // Add new widgets to this list.
+  var PAGES = KEYS.filter(function (k) { return routes[k]; });
+  if (BOOK) PAGES.push('book');
+  if (MUSIC) PAGES.push('music');
+  PAGES.push('photos');
+
+  // ---- listening view ----
+  // Artwork, release year and track count come live from iTunes (same
+  // lookup as the Hi page's music card), matched on album + artist.
+  var musicLayer = document.getElementById('out-music');
+  var vinyl = document.getElementById('out-vinyl');
+  function layoutMusic() {
+    if (!vinyl) return;
+    var p = fitPadding();
+    var W = stage.clientWidth, H = stage.clientHeight;
+    var areaW = W - p.tl[0] - p.br[0], areaH = H - p.tl[1] - p.br[1];
+    var SPREAD = 1.5; // sleeve plus the half-pulled-out record
+    var size = Math.min(areaH, areaW / SPREAD, 560);
+    vinyl.style.setProperty('--s', Math.round(size) + 'px');
+    vinyl.style.width = Math.round(size * SPREAD) + 'px';
+    vinyl.style.height = Math.round(size) + 'px';
+    vinyl.style.left = Math.round(p.tl[0] + (areaW - size * SPREAD) / 2) + 'px';
+    vinyl.style.top = Math.round(p.tl[1] + (areaH - size) / 2) + 'px';
+  }
+  if (MUSIC) {
+    var norm = function (t) { return (t || '').toLowerCase().replace(/[^a-z0-9]/g, ''); };
+    fetch('https://itunes.apple.com/search?term=' + encodeURIComponent(MUSIC.artist + ' ' + MUSIC.album) + '&entity=album&limit=10')
+      .then(function (res) { return res.json(); })
+      .then(function (res) {
+        var results = (res.results || []).filter(function (r) { return r.artworkUrl100; });
+        var match = results.filter(function (r) {
+          return norm(r.collectionName) === norm(MUSIC.album) && norm(r.artistName) === norm(MUSIC.artist);
+        })[0] || results[0];
+        if (!match) return;
+        var art = match.artworkUrl100.replace('100x100bb', '1200x1200bb');
+        var img = document.getElementById('out-music-art');
+        img.addEventListener('load', function () { img.classList.add('loaded'); });
+        img.src = art;
+        document.getElementById('out-disc-label').style.backgroundImage = 'url("' + art + '")';
+        document.getElementById('out-music-bg').style.backgroundImage = 'url("' + art + '")';
+        if (match.releaseDate) MUSIC.released = new Date(match.releaseDate).getUTCFullYear();
+        if (match.trackCount) MUSIC.tracks = match.trackCount;
+        if (active === 'music') fillPanel('music');
+      })
+      .catch(function () {});
+  }
+
+  // ---- photos (Flickr public photos, same source as the Hi page) ----
+  var photosLayer = document.getElementById('out-photos');
+  var photoGrid = document.getElementById('out-photo-grid');
+  var photosRequested = false;
+  function loadPhotos() {
+    if (photosRequested) return;
+    photosRequested = true;
+    var FLICKR_API_KEY = '10603b12c8391b253b19e8f4e01a42b8';
+    var FLICKR_USER_ID = '59585990@N00';
+    function fail() {
+      photoGrid.innerHTML = '';
+      var msg = document.createElement('p');
+      msg.className = 'out-photos-msg';
+      msg.textContent = "Couldn't load photos right now.";
+      photosLayer.appendChild(msg);
+    }
+    window.outFlickrPhotos = function (res) {
+      if (!res || res.stat !== 'ok') { fail(); return; }
+      res.photos.photo.forEach(function (p, i) {
+        // Largest size Flickr has for each photo, up to 1024px, so tiles
+        // stay sharp on big and high-density screens.
+        var sizes = [['z', p.url_z, p.width_z], ['c', p.url_c, p.width_c], ['l', p.url_l, p.width_l]]
+          .filter(function (x) { return x[1]; });
+        if (!sizes.length) return;
+        // Not links on purpose: easy to tap by accident while scrolling.
+        var a = document.createElement('div');
+        a.className = 'out-photo';
+        var img = document.createElement('img');
+        img.alt = p.title || 'Photo';
+        img.loading = i < 12 ? 'eager' : 'lazy';
+        img.decoding = 'async';
+        img.sizes = '(max-width: 767px) 50vw, (max-width: 1199px) 34vw, (max-width: 1699px) 25vw, 20vw';
+        img.srcset = sizes.map(function (x) { return x[1] + ' ' + x[2] + 'w'; }).join(', ');
+        img.src = sizes[0][1];
+        img.addEventListener('load', function () { img.classList.add('loaded'); });
+        a.appendChild(img);
+        photoGrid.appendChild(a);
+      });
+      if (photoGrid.children.length) document.getElementById('out-photos-foot').hidden = false;
+    };
+    var sc = document.createElement('script');
+    sc.src = 'https://api.flickr.com/services/rest/?method=flickr.people.getPublicPhotos'
+      + '&api_key=' + FLICKR_API_KEY
+      + '&user_id=' + FLICKR_USER_ID
+      + '&per_page=60'
+      + '&extras=url_z,url_c,url_l'
+      + '&format=json&jsoncallback=outFlickrPhotos';
+    sc.onerror = fail;
+    document.body.appendChild(sc);
+  }
+
+  // Testing: grid size picker in the photos footer. "Auto" uses the
+  // responsive column counts in the CSS; a number forces that many across.
+  // Remembered per device so it survives reloads.
+  var sizeBtns = document.querySelectorAll('.out-photo-sizes [data-cols]');
+  function setGridCols(cols) {
+    photoGrid.style.gridTemplateColumns = cols === 'auto' ? '' : 'repeat(' + cols + ', 1fr)';
+    Array.prototype.forEach.call(sizeBtns, function (b) {
+      b.setAttribute('aria-pressed', b.dataset.cols === cols ? 'true' : 'false');
+    });
+    try { localStorage.setItem('hi2-photo-cols', cols); } catch (e) {}
+  }
+  Array.prototype.forEach.call(sizeBtns, function (b) {
+    b.addEventListener('click', function () { setGridCols(b.dataset.cols); });
+  });
+  var savedCols = null;
+  try { savedCols = localStorage.getItem('hi2-photo-cols'); } catch (e) {}
+  if (savedCols && /^(auto|[1-6])$/.test(savedCols)) setGridCols(savedCols);
+
+  // ---- reading view ----
+  var bookLayer = document.getElementById('out-book');
+  var bookCover = document.getElementById('out-book-cover');
+  // Fit the cover into the open area, same as the route.
+  function layoutBook() {
+    if (!bookCover) return;
+    var img = bookCover.querySelector('img');
+    var ratio = img.naturalWidth ? img.naturalWidth / img.naturalHeight : 2 / 3;
+    var p = fitPadding();
+    var W = stage.clientWidth, H = stage.clientHeight;
+    var areaW = W - p.tl[0] - p.br[0], areaH = H - p.tl[1] - p.br[1];
+    var h = Math.min(areaH, 640), w = h * ratio;
+    if (w > areaW) { w = areaW; h = w / ratio; }
+    bookCover.style.width = Math.round(w) + 'px';
+    bookCover.style.height = Math.round(h) + 'px';
+    bookCover.style.left = Math.round(p.tl[0] + (areaW - w) / 2) + 'px';
+    bookCover.style.top = Math.round(p.tl[1] + (areaH - h) / 2) + 'px';
+  }
+  if (bookCover) {
+    var coverImg = bookCover.querySelector('img');
+    if (!coverImg.complete) coverImg.addEventListener('load', layoutBook);
+  }
+
+  // ---- dock: one pill naming the current page ----
+  var PAGE_META = {
+    ride: { icon: 'fa-biking', label: 'Ride' },
+    run:  { icon: 'fa-running', label: 'Run' },
+    book: { icon: 'fa-book-open', label: 'Reading' },
+    music: { icon: 'fa-music', label: 'Listening' },
+    photos: { icon: 'fa-images', label: 'Photos' },
+  };
+  var pillChip = document.getElementById('out-pill-chip');
+  var pillIcon = document.getElementById('out-pill-icon');
+  var pillLabel = document.getElementById('out-pill-label');
+  var pageBtns = document.querySelectorAll('[data-page]');
+  function updateDock(key, animate) {
+    var meta = PAGE_META[key];
+    pillIcon.className = 'fas ' + meta.icon;
+    pillLabel.textContent = meta.label;
+    if (animate) popIn(pillChip);
+    // Arrows say where they go, for screen readers and hover.
+    var i = PAGES.indexOf(key);
+    Array.prototype.forEach.call(pageBtns, function (b) {
+      var to = PAGES[(i + Number(b.dataset.page) + PAGES.length) % PAGES.length];
+      var label = (b.dataset.page === '1' ? 'Next: ' : 'Previous: ') + PAGE_META[to].label;
+      b.setAttribute('aria-label', label);
+      b.title = label;
+    });
+  }
+
+  // ---- switching ----
+  var active = null;
+  var userMoved = false;
+  var flyToken = 0;
+  var shownRoute = null; // route currently drawn on the map (stays put under other pages)
+
+  function popIn(el) {
+    el.classList.remove('is-entering');
+    void el.offsetWidth;
+    el.classList.add('is-entering');
+  }
+
+  function select(key, animate) {
+    if (PAGES.indexOf(key) === -1 || key === active) return;
+    var isRoute = !!routes[key];
+    active = key;
+    userMoved = false;
+    updateFindRoute();
+
+    stage.dataset.page = isRoute ? 'map' : key;
+    if (history.replaceState) history.replaceState(null, '', '#' + key);
+
+    updateDock(key, animate);
+
+    if (animate && !reduceMotion) {
+      body.classList.add('is-swapping');
+      setTimeout(function () { fillPanel(key); body.classList.remove('is-swapping'); }, 180);
+    } else {
+      fillPanel(key);
+    }
+
+    if (bookLayer) {
+      if (key === 'book') layoutBook();
+      bookLayer.classList.toggle('is-active', key === 'book');
+      bookLayer.setAttribute('aria-hidden', key === 'book' ? 'false' : 'true');
+    }
+
+    if (musicLayer) {
+      if (key === 'music') layoutMusic();
+      musicLayer.classList.toggle('is-active', key === 'music');
+      musicLayer.setAttribute('aria-hidden', key === 'music' ? 'false' : 'true');
+    }
+    if (key === 'photos') loadPhotos();
+    photosLayer.classList.toggle('is-active', key === 'photos');
+    photosLayer.setAttribute('aria-hidden', key === 'photos' ? 'false' : 'true');
+    document.body.classList.toggle('out-onphoto', key === 'photos');
+
+    var token = ++flyToken; // also cancels a pending route arrival
+    if (!isRoute) return;
+
+    if (shownRoute && shownRoute !== key) map.removeLayer(routes[shownRoute].group);
+    var r = routes[key];
+    function arrive() {
+      if (token !== flyToken) return;
+      flyToken++; // ignore any second arrival for this switch
+      r.group.addTo(map);
+      shownRoute = key;
+      drawIn(r);
+    }
+    // Coming back to the route that's already drawn (e.g. from the book):
+    // snap it into place under the fading layer and redraw it.
+    if (animate && shownRoute === key) {
+      fit(key, false);
+      setTimeout(arrive, reduceMotion ? 0 : 250);
+      return;
+    }
+    if (animate) {
+      map.once('moveend', arrive);
+      setTimeout(arrive, 1600); // in case the map is already in place and no move happens
+    }
+    fit(key, animate);
+    // First load: wait for the page fade-in so the draw-on is visible.
+    if (!animate) setTimeout(arrive, reduceMotion ? 0 : 500);
+  }
+
+  function step(delta) {
+    var i = PAGES.indexOf(active);
+    select(PAGES[(i + delta + PAGES.length) % PAGES.length], true);
+  }
+  Array.prototype.forEach.call(pageBtns, function (b) {
+    if (PAGES.length < 2) b.disabled = true;
+    b.addEventListener('click', function () { step(Number(b.dataset.page)); });
+  });
+  // Left/right arrow keys do the same, unless focus is somewhere that
+  // uses them itself (the map pans with arrow keys when it's focused).
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    var t = e.target;
+    if (t.closest && (t.closest('.leaflet-container') || t.closest('input, textarea, select, [contenteditable]'))) return;
+    if (PAGES.length < 2) return;
+    e.preventDefault();
+    step(e.key === 'ArrowLeft' ? -1 : 1);
+  });
+  document.querySelectorAll('[data-recenter]').forEach(function (b) {
+    b.addEventListener('click', function () { userMoved = false; updateFindRoute(); fit(active, true); });
+  });
+  document.querySelectorAll('[data-zoom]').forEach(function (b) {
+    b.addEventListener('click', function () { userMoved = true; map.setZoom(map.getZoom() + Number(b.dataset.zoom)); });
+  });
+  map.on('dragstart', function () { userMoved = true; });
+  map.getContainer().addEventListener('wheel', function () { userMoved = true; }, { passive: true });
+  map.getContainer().addEventListener('touchstart', function (e) { if (e.touches.length > 1) userMoved = true; }, { passive: true });
+
+  var resizeT;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeT);
+    resizeT = setTimeout(function () {
+      syncMastHeight();
+      map.invalidateSize();
+      if (routes[active] && !userMoved) fit(active, false);
+      if (active === 'book') layoutBook();
+      if (active === 'music') layoutMusic();
+    }, 120);
+  });
+
+  window.addEventListener('hashchange', function () {
+    var k = location.hash.slice(1);
+    if (PAGES.indexOf(k) !== -1) select(k, true);
+  });
+
+  // Start on the page in the hash (#ride, #run, #book) if given, otherwise
+  // the more recent of the ride and run.
+  var latestRoute = Object.keys(routes).sort(function (a, b) {
+    return (data[b].start_date || '').localeCompare(data[a].start_date || '');
+  })[0];
+  var fromHash = location.hash.slice(1);
+  var initial = PAGES.indexOf(fromHash) !== -1 ? fromHash : (latestRoute || PAGES[0]);
+  // The map always needs a view, even when starting on a non-map page.
+  if (latestRoute && !routes[initial]) fit(latestRoute, false);
+  select(initial, false);
+})();
+</script>

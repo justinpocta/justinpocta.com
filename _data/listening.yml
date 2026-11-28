@@ -1,0 +1,8 @@
+# Album shown on the /hi2/ page's listening view. Maintained by hand.
+# Artwork, release year and track count are looked up live from the
+# iTunes Search API by album + artist, so only these three are needed.
+# (The Hi page's music card is still set separately, in the MUSIC_ARTIST /
+# MUSIC_ALBUM constants in _includes/hi-page.html.)
+album: Lost Weekend
+artist: Phoebe Bridgers
+favorite_track: Lost Boys
