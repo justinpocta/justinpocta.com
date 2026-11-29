@@ -1,11 +1,10 @@
 ---
 layout: default
-name: Let's Connect
+title: Hi
 toc: false
-title: null
 permalink: /hi/
-content-type: eg
 hide_footer: true
+classes: page--outside
 ---
 
-{% include hi-page.html %}
+{% include hi2-page.html %}
