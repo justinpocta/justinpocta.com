@@ -497,11 +497,13 @@ body.page--outside .masthead { z-index: 1100; }
 .out-gh-who:hover span { opacity: 1; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 767px) {
   .out-gh-pill {
-    display: grid; grid-template-columns: 1fr 1fr;
+    /* minmax(0, 1fr): halves never grow past the pill; if a stat is
+       too long for its half, it wraps to a second line inside it. */
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     padding: 0; border-radius: 20px;
     font-size: 0.95rem;
   }
-  .out-gh-seg { padding: 11px 8px; }
+  .out-gh-seg { padding: 11px 8px; white-space: normal; text-align: center; }
   .out-gh-seg + .out-gh-seg { border-left: 0; }
   .out-gh-who { grid-column: 1 / -1; border-bottom: 1px solid rgba(255, 255, 255, 0.2); }
   .out-gh-pill > .out-gh-seg:nth-child(3) { border-left: 1px solid rgba(255, 255, 255, 0.2); }
@@ -1128,7 +1130,7 @@ body.page-loaded .out-dock { opacity: 1; }
       <div class="out-gh-pill">
         <a class="out-gh-seg out-gh-who" href="https://github.com/{{ site.data.github.user | default: 'justinpocta' }}" target="_blank" rel="noopener"><i class="fab fa-github" aria-hidden="true"></i><strong>GitHub</strong><span>@{{ site.data.github.user | default: 'justinpocta' }}</span></a>
         {% if site.data.github.member_since %}<span class="out-gh-seg">Member since <b>{{ site.data.github.member_since }}</b></span>{% endif %}
-        {% if site.data.github.total_this_year %}<span class="out-gh-seg"><b>{{ site.data.github.total_this_year }}</b> commits this year</span>{% endif %}
+        {% if site.data.github.total_this_year %}<span class="out-gh-seg"><b>{{ site.data.github.total_this_year }}</b> commits YTD</span>{% endif %}
       </div>
     </div>
   </div>
@@ -2325,6 +2327,13 @@ body.page-loaded .out-dock { opacity: 1; }
     // Moving on to another page (arrows, keys, the page menu) closes the
     // welcome bubble, same as its X. The first page shown doesn't.
     if (animate && closeWelcome) closeWelcome();
+    // Same for the nav's menu (phones): close it if it's open. Going
+    // through its own button keeps the theme's open/closed state in sync.
+    if (animate) {
+      var navMenu = document.querySelector('.masthead .hidden-links');
+      var navBtn = document.querySelector('.masthead .greedy-nav__toggle');
+      if (navMenu && navBtn && !navMenu.classList.contains('hidden')) navBtn.click();
+    }
     var isRoute = !!routes[key];
     active = key;
     userMoved = false;
