@@ -1,9 +1,7 @@
-# Book shown on the /hi2/ page's reading view. Maintained by hand:
-# update when you finish a book. (The Hi page's book card is still
-# hardcoded separately in _includes/hi-page.html.)
-# published/pages are from the Knopf hardcover edition.
+# Book shown on the Hi page's (/hi/) reading view. Maintained by hand:
+# update when you finish a book. Only the cover is shown (no info panel);
+# title and author are used for the image's alt text, and the page's
+# background color is picked from the cover.
 title: "Martyr!"
 author: Kaveh Akbar
-published: 2024
-pages: 352
 cover: /assets/img/book-martyr.jpg

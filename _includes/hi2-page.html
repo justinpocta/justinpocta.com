@@ -8,6 +8,9 @@
    widgets never sit on top of the route. */
 html, body.page--outside { overflow: hidden; overscroll-behavior: none; }
 body.page--outside .initial-content { margin: 0 !important; }
+/* The nav (and its menu on phones) always sits above everything on this
+   page, including the welcome bubble (z 1001) and the stage's widgets. */
+body.page--outside .masthead { z-index: 1100; }
 
 .out-stage {
   --out-dock-h: 52px; /* height of the bottom pill and arrows */
@@ -15,11 +18,17 @@ body.page--outside .initial-content { margin: 0 !important; }
   --out-scrim: 250, 250, 248;
   --out-panel-bg: rgba(255, 255, 255, 0.82);
   --out-panel-border: rgba(0, 0, 0, 0.06);
+  /* "Liquid glass" for the route bubble: thin enough to see the map. */
+  --out-glass: rgba(255, 255, 255, 0.38);
+  --out-glass-edge: rgba(255, 255, 255, 0.7);
+  --out-glass-shine: rgba(255, 255, 255, 0.75);
   --out-text: #1f2326;
   --out-muted: #6b7075;
   --out-divider: rgba(0, 0, 0, 0.08);
   --out-thumb: rgba(0, 0, 0, 0.07);
   --out-halo: #fff;
+  --out-icon: #43484c;
+  --out-icon-dim: #aeb2b6;
   --out-tiles: grayscale(1) brightness(1.16) contrast(0.72);
   --out-accent: #FC4C02;
 
@@ -36,11 +45,16 @@ body.page--outside .initial-content { margin: 0 !important; }
     --out-scrim: 22, 23, 24;
     --out-panel-bg: rgba(28, 29, 31, 0.78);
     --out-panel-border: rgba(255, 255, 255, 0.08);
+    --out-glass: rgba(30, 31, 34, 0.38);
+    --out-glass-edge: rgba(255, 255, 255, 0.16);
+    --out-glass-shine: rgba(255, 255, 255, 0.18);
     --out-text: #f2f2f2;
     --out-muted: #9a9ea3;
     --out-divider: rgba(255, 255, 255, 0.1);
     --out-thumb: rgba(255, 255, 255, 0.16);
     --out-halo: #111;
+    --out-icon: #dcdee0;
+    --out-icon-dim: #686c71;
     --out-tiles: grayscale(1) contrast(0.62) invert(1) brightness(1.1);
   }
 }
@@ -49,11 +63,16 @@ body.page--outside .initial-content { margin: 0 !important; }
   --out-scrim: 22, 23, 24;
   --out-panel-bg: rgba(28, 29, 31, 0.78);
   --out-panel-border: rgba(255, 255, 255, 0.08);
+  --out-glass: rgba(30, 31, 34, 0.38);
+  --out-glass-edge: rgba(255, 255, 255, 0.16);
+  --out-glass-shine: rgba(255, 255, 255, 0.18);
   --out-text: #f2f2f2;
   --out-muted: #9a9ea3;
   --out-divider: rgba(255, 255, 255, 0.1);
   --out-thumb: rgba(255, 255, 255, 0.16);
   --out-halo: #111;
+  --out-icon: #dcdee0;
+  --out-icon-dim: #686c71;
   --out-tiles: grayscale(1) contrast(0.62) invert(1) brightness(1.1);
 }
 
@@ -71,107 +90,67 @@ body.page--outside .initial-content { margin: 0 !important; }
 
 .out-map { position: absolute; inset: 0; z-index: 0; background: var(--out-bg); }
 
-/* ---- Reading view: blurred cover fills the screen, crisp cover floats
-   in the open area (placed by layoutBook() in the script, the same way
-   the route is fit around the panel). ---- */
-.out-book, .out-music {
+/* ---- Reading and listening views: the cover sits in the open area
+   (placed by layoutBook()/layoutMusic(), the same way the route is fit
+   around the panel) on a color picked from the cover's own edges by
+   coverColors(), so the artwork bleeds out into the whole screen. ---- */
+.out-book, .out-music, .out-weather, .out-mastodon, .out-duolingo, .out-github {
   position: absolute; inset: 0;
   z-index: 400;
   overflow: hidden;
-  background: var(--out-bg); /* the blur fades its own edges; never let the map show through */
+  background-color: var(--out-art-bg, var(--out-bg));
+  background-image: radial-gradient(circle at var(--out-art-x, 50%) var(--out-art-y, 50%),
+    var(--out-art-glow, transparent) 0, transparent 62%);
   opacity: 0; visibility: hidden;
-  transition: opacity 0.5s ease, visibility 0s linear 0.5s;
+  transition: opacity 0.5s ease, visibility 0s linear 0.5s, background-color 0.6s ease;
 }
-.out-book.is-active, .out-music.is-active {
+/* Reading and Listening: the cover's color, gently shaded darker toward
+   the bottom (a multiplied grey ramp, so any cover color keeps its hue but
+   loses some glare: tames bright ones like Martyr!'s yellow or a white
+   album sleeve). */
+.out-book, .out-music {
+  background-image:
+    radial-gradient(circle at var(--out-art-x, 50%) var(--out-art-y, 50%), var(--out-art-glow, transparent) 0, transparent 62%),
+    linear-gradient(180deg, #ececec 0%, #c4c4c4 55%, #8c8c8c 100%);
+  background-blend-mode: normal, multiply;
+}
+.out-book.is-active, .out-music.is-active,
+.out-weather.is-active, .out-mastodon.is-active,
+.out-duolingo.is-active, .out-github.is-active {
   opacity: 1; visibility: visible;
-  transition: opacity 0.5s ease, visibility 0s;
+  transition: opacity 0.5s ease, visibility 0s, background-color 0.6s ease;
 }
-.out-blurbg {
-  position: absolute; inset: -150px;
-  background-size: cover; background-position: center;
-  filter: blur(70px) saturate(1.25);
-  transform: scale(1.15);
-}
-.out-blurbg::after {
-  content: ""; position: absolute; inset: 0;
-  background: rgba(var(--out-scrim), 0.45);
-}
-/* ---- Listening view: record sleeve with the vinyl pulled halfway out
-   and spinning. layoutMusic() sizes/places .out-vinyl in the open area;
-   everything inside is in % of the sleeve size (--s). ---- */
-.out-vinyl { position: absolute; }
-.out-sleeve {
-  position: absolute; left: 0; top: 0;
-  width: var(--s); height: var(--s);
-  z-index: 2;
-  border-radius: 4px;
+/* Tilted the opposite way from the book, for variety. */
+.out-album {
+  --out-tilt: 2.5deg;
+  position: absolute;
+  border-radius: 6px;
   overflow: hidden;
-  background: #222;
-  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.35), 0 8px 20px rgba(0, 0, 0, 0.18);
+  background: rgba(0, 0, 0, 0.2);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35), 0 8px 20px rgba(0, 0, 0, 0.18);
   opacity: 0;
-  transform: translateY(18px) scale(0.97);
+  transform: translateY(18px) scale(0.97) rotate(calc(var(--out-tilt) * 2));
   transition: opacity 0.5s ease, transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.out-sleeve img {
+.out-music.is-active .out-album { opacity: 1; transform: rotate(var(--out-tilt)); transition-delay: 0.1s; }
+.out-album img {
   display: block; width: 100%; height: 100%;
   object-fit: cover; border-radius: 0;
   opacity: 0; transition: opacity 0.4s ease;
 }
-.out-sleeve img.loaded { opacity: 1; }
-/* Slides out from behind the sleeve after it lands. */
-.out-record {
-  position: absolute;
-  left: calc(var(--s) * 0.03); top: calc(var(--s) * 0.03);
-  width: calc(var(--s) * 0.94); height: calc(var(--s) * 0.94);
-  z-index: 1;
-  border-radius: 50%;
-  transform: translateX(0);
-  transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
-  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.3));
-}
-.out-music.is-active .out-sleeve { opacity: 1; transform: none; transition-delay: 0.1s; }
-.out-music.is-active .out-record { transform: translateX(52%); transition-delay: 0.45s; }
-.out-disc {
-  position: absolute; inset: 0;
-  border-radius: 50%;
-  background:
-    repeating-radial-gradient(circle at 50% 50%, #121212 0 1.5px, #1c1c1c 1.5px 3px);
-}
-.out-music.is-active .out-disc { animation: out-spin 5s linear infinite; }
-@keyframes out-spin { to { transform: rotate(360deg); } }
-.out-disc-label {
-  position: absolute; left: 33%; top: 33%; width: 34%; height: 34%;
-  border-radius: 50%;
-  background: #333 center / cover no-repeat;
-  box-shadow: 0 0 0 calc(var(--s) * 0.012) rgba(0, 0, 0, 0.6);
-}
-/* Spindle hole */
-.out-disc-label::after {
-  content: ""; position: absolute; left: 50%; top: 50%;
-  width: 7%; height: 7%; transform: translate(-50%, -50%);
-  border-radius: 50%; background: #0c0c0c;
-}
-/* Light catching the grooves: stays still while the disc turns. */
-.out-record::after {
-  content: ""; position: absolute; inset: 0; border-radius: 50%;
-  background: conic-gradient(from 20deg,
-    rgba(255, 255, 255, 0) 0deg, rgba(255, 255, 255, 0.13) 25deg, rgba(255, 255, 255, 0) 55deg,
-    rgba(255, 255, 255, 0) 180deg, rgba(255, 255, 255, 0.09) 205deg, rgba(255, 255, 255, 0) 235deg);
-  -webkit-mask: radial-gradient(circle, transparent 0 17%, #000 17.5%);
-  mask: radial-gradient(circle, transparent 0 17%, #000 17.5%);
-  pointer-events: none;
-}
-
+.out-album img.loaded { opacity: 1; }
+/* Tilted a little so it reads as a book set down, not a scan. */
 .out-book-cover {
+  --out-tilt: -2.5deg;
   position: absolute;
   border-radius: 3px 6px 6px 3px;
   overflow: hidden;
   box-shadow: 0 30px 70px rgba(0, 0, 0, 0.35), 0 8px 20px rgba(0, 0, 0, 0.18);
   opacity: 0;
-  transform: translateY(18px) scale(0.97);
+  transform: translateY(18px) scale(0.97) rotate(calc(var(--out-tilt) * 2));
   transition: opacity 0.5s ease, transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.out-book.is-active .out-book-cover { opacity: 1; transform: none; transition-delay: 0.1s; }
+.out-book.is-active .out-book-cover { opacity: 1; transform: rotate(var(--out-tilt)); transition-delay: 0.1s; }
 .out-book-cover img {
   display: block; width: 100%; height: 100%;
   object-fit: cover;
@@ -186,6 +165,367 @@ body.page--outside .initial-content { margin: 0 !important; }
   pointer-events: none;
 }
 
+/* ---- Weather view: the screen is the sky right now (gradient picked
+   by condition and day/night in skyFor()), with stars, rain or snow
+   drawn over it, and the temperature as the hero. layoutWeather() fits
+   the numeral into the open area above the caption. ---- */
+.out-sky {
+  position: absolute; inset: 0;
+  background: var(--out-sky, linear-gradient(#9fb3c4, #dfe5ea));
+}
+.out-fx { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.out-star {
+  position: absolute; width: 2px; height: 2px; border-radius: 50%;
+  background: #fff;
+  animation: out-twinkle 4s ease-in-out infinite alternate;
+}
+@keyframes out-twinkle { from { opacity: 0.15; } to { opacity: 0.85; } }
+.out-drop {
+  position: absolute; top: -12%;
+  width: 1px; height: 9%;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.45));
+  animation: out-fall linear infinite;
+}
+.out-flake {
+  position: absolute; top: -4%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  animation: out-drift linear infinite;
+}
+@keyframes out-fall { to { transform: translate3d(-4vh, 125vh, 0); } }
+@keyframes out-drift {
+  50% { transform: translate3d(2vw, 55vh, 0); }
+  to { transform: translate3d(-1vw, 110vh, 0); }
+}
+/* Location, numeral and high/low pill stacked tight so they read as one
+   unit, centered in the open area by layoutWeather(). */
+.out-wx {
+  position: absolute;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  color: var(--out-sky-text, #fff);
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 0.6s ease, transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.out-weather.is-active .out-wx.is-ready { opacity: 1; transform: none; transition-delay: 0.1s; }
+.out-wx p { margin: 0; }
+.out-wx-place {
+  font-size: 1.15rem; font-weight: 500; letter-spacing: 0.01em;
+  opacity: 0.85;
+  display: flex; align-items: center; gap: 7px;
+}
+.out-wx-place i { font-size: 0.85em; }
+.out-wx .out-statpill { margin-top: 1.75rem; }
+.out-temp {
+  display: flex; align-items: center; justify-content: center;
+  margin: -0.02em 0 0;
+  font-family: "IBM Plex Sans", Helvetica, Arial, sans-serif;
+  font-weight: 200;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.86;
+}
+/* No theme transitions inside: layoutWeather() measures right after
+   changing the font size. */
+.out-temp * { transition: none !important; }
+.out-temp sup { font-size: 0.45em; font-weight: 300; top: -0.55em; margin-left: 0.02em; }
+/* Joined pill of a few stats (weather high/low, GitHub, Duolingo). */
+.out-statpill {
+  display: flex; align-items: stretch;
+  margin-top: 0.35rem;
+  color: inherit;
+  padding: 10px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  -webkit-backdrop-filter: blur(14px) saturate(1.6);
+  backdrop-filter: blur(14px) saturate(1.6);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 30px rgba(0, 0, 0, 0.12);
+}
+.out-weather[data-tone="light"] .out-statpill { background: rgba(255, 255, 255, 0.5); border-color: rgba(255, 255, 255, 0.8); }
+.out-statpill > span {
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 18px;
+  font-size: 1.1rem; font-weight: 500; line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.out-statpill > span + span { border-left: 1px solid color-mix(in srgb, currentColor 32%, transparent); }
+@media (max-width: 767px) {
+  .out-statpill > span { padding: 0 10px; font-size: 0.95rem; }
+}
+.out-credit {
+  position: absolute; right: 10px; bottom: 6px;
+  font-size: 9px;
+  color: var(--out-sky-text, #fff) !important;
+  opacity: 0.55;
+  text-decoration: none !important;
+}
+.out-credit:hover { opacity: 0.9; }
+
+/* ---- Mastodon view: the latest post as a chat bubble on Mastodon
+   purple, its tail pointing down at who posted it (avatar, name, handle,
+   Mastodon logo, date). layoutMastodon() sizes the text so the whole
+   conversation fills the open area. ---- */
+/* Mastodon purple glowing at the top, deepening to a dark indigo. */
+.out-mastodon {
+  background:
+    radial-gradient(ellipse at 50% 25%, rgba(118, 112, 255, 0.55) 0%, rgba(118, 112, 255, 0) 60%),
+    linear-gradient(180deg, #5446d6 0%, #3a2c9e 50%, #1c1450 100%);
+}
+.out-convo {
+  position: absolute;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+  color: #fff;
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 0.6s ease, transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.out-mastodon.is-active .out-convo.is-ready { opacity: 1; transform: none; transition-delay: 0.1s; }
+.out-post-bubble {
+  position: relative;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0.55em 0.75em 0.6em;
+  /* Capped so big type doesn't round the corner away from the tail. */
+  border-radius: min(0.6em, 22px);
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 18px 50px rgba(32, 12, 120, 0.25);
+  margin-bottom: 16px; /* room for the tail */
+}
+/* Tail: drops from the bubble's bottom edge, its point right above the
+   Mastodon logo, which lines up with the start of the text. --tail-x
+   (the logo's center) is set by layoutMastodon(). */
+.out-post-bubble::after {
+  content: "";
+  position: absolute; top: 100%;
+  left: calc(var(--tail-x, 40px) - 6px);
+  width: 26px; height: 15px;
+  background: rgba(255, 255, 255, 0.16);
+  clip-path: polygon(0 0, 100% 0, 23% 100%);
+}
+.out-post-media {
+  display: block; width: 100%;
+  object-fit: cover; border-radius: 0.35em;
+  margin-bottom: 0.45em;
+}
+/* Set in a serif: reads more like something a person wrote. */
+.out-post-text {
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-weight: 500; line-height: 1.2; letter-spacing: -0.005em;
+  /* Whole words: layoutMastodon() shrinks the type until the longest
+     word fits, and only breaks words (is-long) if even the smallest size
+     can't fit one. */
+  overflow-wrap: normal;
+}
+.out-post-text.is-long { overflow-wrap: anywhere; }
+/* Very long words get soft hyphens (see hyphenate()) so they can wrap
+   with a "-" when keeping them whole would shrink the post too much. */
+.out-post-text { -webkit-hyphens: manual; hyphens: manual; }
+/* The theme animates every <p> (transition: all), which would make the
+   font size slide and throw off layoutMastodon()'s measuring. */
+.out-post-bubble, .out-post-bubble * { transition: none !important; }
+.out-post-text p { margin: 0; }
+.out-post-text p + p { margin-top: 0.5em; }
+.out-post-text a { color: inherit !important; text-decoration: underline; text-decoration-thickness: 0.06em; text-underline-offset: 0.12em; }
+.out-post-text .invisible { display: none; }
+/* Typing effect (typeOut()): letters not typed yet keep their space. */
+.out-post-text .out-ch { visibility: hidden; }
+/* Zero-width, so moving it through the text never shifts letters or
+   changes where lines break. */
+.out-caret { position: relative; }
+.out-caret::after {
+  content: "";
+  position: absolute; left: -0.02em; bottom: -0.18em;
+  width: 0.07em; height: 1em;
+  background: currentColor;
+  border-radius: 1px;
+  animation: out-caret 0.9s steps(1) infinite;
+}
+@keyframes out-caret { 50% { opacity: 0; } }
+.out-post-text .ellipsis::after { content: "..."; }
+.out-post-meta {
+  display: flex; align-items: center; gap: 10px;
+  margin-left: var(--meta-x, 12px); /* = the bubble's text inset */
+  color: #fff !important;
+  text-decoration: none !important;
+  font-size: 0.9rem; line-height: 1.25;
+}
+/* The app the post lives on, where an avatar would usually go. */
+.out-post-logo {
+  width: 42px; height: 42px; flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  background: #fff;
+  color: #6364ff;
+  font-size: 24px;
+  box-shadow: 0 6px 18px rgba(32, 12, 120, 0.25);
+}
+.out-post-who { display: flex; flex-direction: column; }
+.out-post-who strong { font-weight: 600; }
+.out-post-who > span { opacity: 0.72; font-size: 0.85em; }
+.out-post-meta:hover .out-post-who > span { opacity: 1; }
+.out-post-meta:focus-visible { outline: 2px solid #fff; outline-offset: 4px; border-radius: 6px; }
+
+/* ---- Duolingo view: a French phrase (from _data/french.yml) as the
+   hero on Duolingo green, its translation under
+   it, and the streak and level in a stat pill. layoutDuolingo() sizes the
+   phrase to the open area. ---- */
+/* French blue (the flag's bleu, calmed down) deepening to a dark navy at
+   the bottom, with a soft glow behind the owl. */
+.out-duolingo {
+  background:
+    radial-gradient(ellipse at 50% 28%, rgba(96, 150, 230, 0.35) 0%, rgba(96, 150, 230, 0) 55%),
+    linear-gradient(180deg, #1f4f9a 0%, #173c78 45%, #0b1d3d 100%);
+}
+.out-duo {
+  position: absolute;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center;
+  color: #fff;
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 0.6s ease, transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.out-duolingo.is-active .out-duo { opacity: 1; transform: none; transition-delay: 0.1s; }
+.out-duo p { margin: 0; }
+/* No theme transitions in here: layoutDuolingo() measures right after
+   changing the font size. */
+.out-duo, .out-duo * { transition-property: opacity, transform !important; }
+.out-duo-fr {
+  max-width: 100%;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-style: italic; font-weight: 500;
+  line-height: 1.08; letter-spacing: -0.01em;
+  text-wrap: balance;
+  text-shadow: 0 2px 24px rgba(5, 20, 60, 0.3);
+}
+.out-duo .out-statpill { margin-top: 1.6rem; }
+/* Same text treatment as the GitHub pill: regular weight, softened white,
+   numbers in bold. */
+.out-duo .out-statpill > span {
+  font-size: 1.05rem; font-weight: 400; line-height: 1.3;
+  color: rgba(255, 255, 255, 0.85);
+}
+.out-duo .out-statpill b { font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
+/* Duo, the Duolingo owl (silhouette from Duolingo's press kit,
+   assets/img/duolingo-owl.svg), drawn as a mask so it takes the text
+   color: an icon in the dock and menu, a brand mark above the phrase. */
+.out-icon-duo, .out-duo-owl {
+  display: inline-block; flex: 0 0 auto;
+  background-color: currentColor;
+  -webkit-mask: url("{{ '/assets/img/duolingo-owl.svg' | relative_url }}") center / contain no-repeat;
+  mask: url("{{ '/assets/img/duolingo-owl.svg' | relative_url }}") center / contain no-repeat;
+}
+.out-icon-duo { width: 1.2em; height: 1.15em; vertical-align: -0.15em; }
+/* Phones: too long for one line, so it becomes two rows of segments
+   (language and level, then the streak), split by divider lines like the
+   GitHub pill. */
+@media (max-width: 767px) {
+  .out-duo .out-statpill { display: grid; grid-template-columns: auto auto; padding: 0; border-radius: 20px; }
+  .out-duo .out-statpill > span { justify-content: center; padding: 11px 12px; font-size: 0.95rem; }
+  .out-duo .out-statpill > span.out-duo-streak {
+    grid-column: 1 / -1; border-left: 0;
+    border-top: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+  }
+}
+@media (max-width: 767px) {
+}
+.out-duo-owl {
+  width: 84px; height: 81px;
+  margin-bottom: 1.4rem;
+  filter: drop-shadow(0 6px 18px rgba(5, 20, 60, 0.3));
+}
+/* French first: flag and language lead the pill, level next, and the
+   streak last and quieter. The flag is drawn in CSS (flag emoji show up
+   as plain "FR" letters on Windows). */
+.out-flag-fr {
+  display: inline-block; flex: 0 0 auto;
+  width: 1.35em; height: 0.95em;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #0055a4 0 33.4%, #fff 33.4% 66.6%, #ef4135 66.6%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.15);
+}
+
+
+/* ---- GitHub view: a year of commits as a contribution-style graph,
+   folded into as many stacked bands as makes the squares biggest
+   (layoutGithub()). Data is written nightly to _data/github.json. ---- */
+.out-github { background: radial-gradient(circle at 50% 40%, #161b22 0%, #0d1117 70%); }
+.out-gh {
+  position: absolute;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 22px;
+  color: #fff;
+}
+.out-gh p { margin: 0; }
+/* One pill below the graph, split into segments by divider lines:
+   GitHub @handle, then one stat per segment, spread evenly across the
+   graph's width. On phones: the handle on top, then "Member since" and
+   the commit count side by side. */
+.out-gh-pill {
+  display: flex; align-items: stretch;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 12px 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  -webkit-backdrop-filter: blur(14px) saturate(1.6);
+  backdrop-filter: blur(14px) saturate(1.6);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 30px rgba(0, 0, 0, 0.2);
+  font-size: 1.05rem; line-height: 1.3;
+}
+.out-gh-seg {
+  flex: 1 1 auto;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 0 18px;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.85);
+}
+.out-gh-seg + .out-gh-seg { border-left: 1px solid rgba(255, 255, 255, 0.2); }
+/* Stat segments are plain text runs (a flex box would split "9" and
+   "-day streak" apart); only the GitHub @handle segment lays out its icon
+   and words as flex items. */
+.out-gh-seg:not(.out-gh-who) { display: block; text-align: center; }
+.out-gh-seg[hidden] { display: none; }
+.out-gh-seg b { font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
+.out-gh-who { color: #fff !important; text-decoration: none !important; }
+.out-gh-who i { font-size: 1.2em; }
+.out-gh-who span { opacity: 0.7; }
+.out-gh-who:hover span { opacity: 1; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 767px) {
+  .out-gh-pill {
+    display: grid; grid-template-columns: 1fr 1fr;
+    padding: 0; border-radius: 20px;
+    font-size: 0.95rem;
+  }
+  .out-gh-seg { padding: 11px 8px; }
+  .out-gh-seg + .out-gh-seg { border-left: 0; }
+  .out-gh-who { grid-column: 1 / -1; border-bottom: 1px solid rgba(255, 255, 255, 0.2); }
+  .out-gh-pill > .out-gh-seg:nth-child(3) { border-left: 1px solid rgba(255, 255, 255, 0.2); }
+}
+.out-graph { position: relative; display: flex; flex-direction: column; flex: 0 0 auto; }
+.out-band-months { position: relative; color: #7d8590; }
+.out-band-months span { position: absolute; bottom: 0.25em; white-space: nowrap; line-height: 1; }
+.out-band-days { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 1fr); }
+.out-cell {
+  display: block;
+  margin: 9%;
+  border-radius: 18%;
+  background: #161b22;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+.out-cell[data-l="1"] { background: #0e4429; }
+.out-cell[data-l="2"] { background: #006d32; }
+.out-cell[data-l="3"] { background: #26a641; }
+.out-cell[data-l="4"] { background: #39d353; }
+.out-cell.is-today { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55); }
+.out-cell.is-before { visibility: hidden; } /* week filler before the start date */
+.out-graph.is-playing .out-cell { animation: out-dot-in 0.4s ease-out backwards; }
+@keyframes out-dot-in { from { transform: scale(0); opacity: 0; } }
+
 /* Zoom buttons only make sense on the map. */
 .out-controls { transition: opacity 0.3s ease; }
 .out-stage:not([data-page="map"]) .out-controls { opacity: 0; pointer-events: none; }
@@ -197,6 +537,9 @@ body.page--outside .initial-content { margin: 0 !important; }
   z-index: 400;
   overflow-x: hidden; overflow-y: auto;
   overscroll-behavior: contain;
+  /* The script keeps the scroll position itself when photos open and
+     close; the browser's own scroll anchoring would shift it again. */
+  overflow-anchor: none;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   background: #111;
@@ -208,18 +551,26 @@ body.page--outside .initial-content { margin: 0 !important; }
   opacity: 1; visibility: visible;
   transition: opacity 0.5s ease, visibility 0s;
 }
+/* Rows are a quarter of a column tall and each square photo spans 4 of
+   them, so an opened photo can be sized close to its own shape (see
+   sizeOpenPhoto()). --out-cols is the number of photos across. */
 .out-photo-grid {
+  --out-cols: 4;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(var(--out-cols), 1fr);
+  grid-auto-rows: calc(100vw / var(--out-cols) / 4);
+  /* dense: when a photo opens up, the photos after it fill the gaps it
+     leaves around it instead of leaving holes. */
+  grid-auto-flow: row dense;
   gap: 0;
 }
-@media (max-width: 767px) { .out-photo-grid { grid-template-columns: repeat(2, 1fr); } }
-@media (min-width: 768px) and (max-width: 1199px) { .out-photo-grid { grid-template-columns: repeat(3, 1fr); } }
-@media (min-width: 1700px) { .out-photo-grid { grid-template-columns: repeat(5, 1fr); } }
+@media (max-width: 767px) { .out-photo-grid { --out-cols: 3; } }
+@media (min-width: 768px) and (max-width: 1199px) { .out-photo-grid { --out-cols: 3; } }
+@media (min-width: 1700px) { .out-photo-grid { --out-cols: 5; } }
 .out-photo {
   display: block;
   position: relative;
-  aspect-ratio: 1 / 1;
+  grid-row: span 4;
   overflow: hidden;
   background: #1c1c1c;
 }
@@ -232,9 +583,26 @@ body.page--outside .initial-content { margin: 0 !important; }
   transition: opacity 0.5s ease;
 }
 .out-photo img.loaded { opacity: 1; }
+/* Tap a photo to open it bigger, in its own shape (column/row spans set
+   by the script); tap again, or another photo, to close it. */
+/* Freeform mix: some photos take more room, shaped like the photo (wide
+   landscapes, tall portraits, big squares). Picked per photo in the
+   script, so the same photo always gets the same size. Spans are in grid
+   columns and quarter rows (a normal square is 1 x 4). */
+.out-photo--wide { grid-column: span 2; }
+.out-photo--tall { grid-row: span 8; }
+.out-photo--big  { grid-column: span 2; grid-row: span 8; }
+.out-photo { cursor: zoom-in; -webkit-tap-highlight-color: transparent; }
+.out-photo.is-open { cursor: zoom-out; }
+::view-transition-group(out-photo-a),
+::view-transition-group(out-photo-b) {
+  animation-duration: 0.38s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-group(root) { animation-duration: 0.3s; }
 
-/* End of the grid: link out to the full Flickr profile, plus a size
-   picker for testing. Bottom padding lets it scroll up clear of the dock. */
+/* End of the grid: link out to the full Flickr profile. Bottom padding
+   lets it scroll up clear of the dock. */
 .out-photos-foot {
   padding: 40px 20px calc(var(--out-dock-h, 52px) + 64px);
   display: flex; flex-direction: column; align-items: center; gap: 22px;
@@ -245,24 +613,6 @@ body.page--outside .initial-content { margin: 0 !important; }
   text-align: center;
   font-size: 0.95rem; font-weight: 600;
 }
-.out-photo-sizes {
-  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
-  font-size: 0.78rem;
-}
-.out-photo-sizes-label { color: #8a8a8a; align-self: center; margin-right: 4px; }
-.out-photo-sizes button {
-  appearance: none; -webkit-appearance: none;
-  min-width: 44px; height: 32px; padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: transparent;
-  color: #cfcfcf;
-  font: inherit; font-weight: 600;
-  cursor: pointer;
-}
-.out-photo-sizes button:hover { border-color: rgba(255, 255, 255, 0.5); color: #fff; }
-.out-photo-sizes button[aria-pressed="true"] { background: #f2f2f2; border-color: #f2f2f2; color: #111; }
-.out-photo-sizes button:focus-visible { outline: 2px solid var(--out-accent); outline-offset: 2px; }
 .out-photos-more a {
   color: #f2f2f2 !important;
   text-decoration: none !important;
@@ -278,28 +628,46 @@ body.page--outside .initial-content { margin: 0 !important; }
   color: #999; font-size: 0.9rem;
 }
 
-/* Info panel isn't used on the photos page. */
-body.page-loaded .out-stage[data-page="photos"] .out-panel {
-  opacity: 0; visibility: hidden; transform: translateY(8px);
-  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s linear 0.25s;
-}
+/* (The route bubble is shown and hidden by the script: .is-shown.) */
 
-/* Over photos: darker fade at the top and white nav text. */
+/* Over photos: darker fade at the top. Over a cover color: no fade, the
+   nav text just flips light or dark to suit the color (out-ondark /
+   out-onlight on <body>, set by the script). */
+.out-scrim { transition: opacity 0.4s ease; }
 .out-scrim::after {
   content: ""; position: absolute; inset: 0;
   background: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0));
   opacity: 0;
   transition: opacity 0.4s ease;
 }
+.out-stage[data-page="book"] .out-scrim,
+.out-stage[data-page="music"] .out-scrim,
+.out-stage[data-page="weather"] .out-scrim,
+.out-stage[data-page="mastodon"] .out-scrim,
+.out-stage[data-page="duolingo"] .out-scrim,
+.out-stage[data-page="github"] .out-scrim { opacity: 0; }
 .out-stage[data-page="photos"] .out-scrim { background: none; }
 .out-stage[data-page="photos"] .out-scrim::after { opacity: 1; }
-body.out-onphoto .masthead .site-title,
-body.out-onphoto .masthead .greedy-nav a { color: #f4f4f4 !important; }
-body.out-onphoto .masthead .greedy-nav .hidden-links a { color: #333 !important; }
-body.out-onphoto .site-title::before { filter: invert(1); }
-body.out-onphoto .greedy-nav__toggle .navicon,
-body.out-onphoto .greedy-nav__toggle .navicon::before,
-body.out-onphoto .greedy-nav__toggle .navicon::after { background: #f4f4f4 !important; }
+body.out-ondark .masthead .site-title,
+body.out-ondark .masthead .greedy-nav a { color: #f4f4f4 !important; }
+body.out-ondark .masthead .greedy-nav .hidden-links a { color: #333 !important; }
+body.out-ondark .site-title::before { filter: invert(1); }
+body.out-ondark .greedy-nav__toggle .navicon,
+body.out-ondark .greedy-nav__toggle .navicon::before,
+body.out-ondark .greedy-nav__toggle .navicon::after { background: #f4f4f4 !important; }
+/* :root prefix so these outrank the dark-theme masthead rules above. */
+:root body.page--outside.out-onlight .masthead .site-title,
+:root body.page--outside.out-onlight .masthead .greedy-nav a { color: #222 !important; }
+:root body.page--outside.out-onlight .site-title::before { filter: none; }
+:root body.page--outside.out-onlight .greedy-nav__toggle .navicon,
+:root body.page--outside.out-onlight .greedy-nav__toggle .navicon::before,
+:root body.page--outside.out-onlight .greedy-nav__toggle .navicon::after { background: #222 !important; }
+/* The recolors above also hit the menu icon's middle bar, which the theme
+   hides when the menu is open (leaving the other two as an X). Keep it
+   hidden, or the open icon looks like "*". */
+body.out-ondark .greedy-nav__toggle.close .navicon,
+:root body.page--outside.out-onlight .greedy-nav__toggle.close .navicon { background: transparent !important; }
+.masthead .site-title, .masthead .greedy-nav a { transition: color 0.4s ease; }
 .out-map .leaflet-tile-pane { filter: var(--out-tiles); }
 /* The site rounds every <img> (8px), which leaves light "+" specks where
    four map tiles meet. Square them back up. */
@@ -327,36 +695,65 @@ body.out-onphoto .greedy-nav__toggle .navicon::after { background: #f4f4f4 !impo
   clip: rect(0 0 0 0); white-space: nowrap;
 }
 
-/* ---- Info panel ---- */
+/* ---- Route bubble (Ride/Run): the activity's details in a glass
+   speech bubble whose tail points at the end of the route.
+   positionBubble() places it beside the end marker wherever it covers
+   the least of the route, and moves it with the map. ---- */
 .out-panel {
   position: absolute;
   z-index: 1000;
-  left: 0;
-  /* Vertically centered in the open band between the masthead and the
-     dock (32px + dock height from the bottom) -- the same band the route,
-     book and record are centered in, so their middles line up. */
-  top: var(--out-mast-h, 80px);
-  bottom: calc(32px + var(--out-dock-h, 52px));
-  height: fit-content;
-  margin: auto 0;
-  width: 380px;
+  left: 0; top: 0;
+  width: 340px; max-width: calc(100% - 24px);
   box-sizing: border-box;
-  /* Left padding matches the masthead's 32px so the title lines up
-     with the logo. Flush to the screen edge, so only the right side is
-     rounded and there's no left border. */
-  padding: 22px 24px 22px 32px;
-  border-radius: 0 18px 18px 0;
-  background: var(--out-panel-bg);
-  border: 1px solid var(--out-panel-border);
-  border-left: 0;
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  backdrop-filter: blur(18px) saturate(1.4);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
-  opacity: 0;
-  transform: translateY(8px);
-  transition: opacity 0.5s ease-out 0.25s, transform 0.5s ease-out 0.25s;
+  padding: 16px 20px 18px;
+  border-radius: 22px;
+  background: var(--out-glass);
+  border: 1px solid var(--out-glass-edge);
+  -webkit-backdrop-filter: blur(10px) saturate(1.8);
+  backdrop-filter: blur(10px) saturate(1.8);
+  box-shadow: inset 0 1px 0 var(--out-glass-shine), 0 14px 40px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.06);
+  opacity: 0; visibility: hidden;
+  transform: scale(0.9);
+  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s linear 0.25s;
 }
-body.page-loaded .out-panel { opacity: 1; transform: none; }
+.out-panel.is-shown {
+  opacity: 1; visibility: visible; transform: none;
+  transition: opacity 0.3s ease, transform 0.45s cubic-bezier(0.3, 1.35, 0.5, 1), visibility 0s;
+}
+/* Hidden for a moment while the map zooms (the end point is moving). */
+.out-panel.is-shown.is-zooming, .out-tail.is-shown.is-zooming { opacity: 0; transition-duration: 0.12s; }
+.out-tail {
+  position: absolute;
+  z-index: 1000;
+  left: 0; top: 0;
+  width: 26px; height: 14px;
+  background: var(--out-glass);
+  -webkit-backdrop-filter: blur(10px) saturate(1.8);
+  backdrop-filter: blur(10px) saturate(1.8);
+  pointer-events: none;
+  opacity: 0; visibility: hidden;
+  transition: opacity 0.25s ease, visibility 0s linear 0.25s;
+}
+.out-tail.is-shown { opacity: 1; visibility: visible; transition: opacity 0.3s ease, visibility 0s; }
+/* Dotted line from the tail to the route's end, when the end sits further
+   inside the route than the tail can reach. */
+.out-leader {
+  position: absolute; z-index: 999;
+  left: 0; top: 0; height: 2px;
+  transform-origin: 0 50%;
+  background: radial-gradient(circle, var(--out-text) 0 1px, transparent 1.5px) 0 50% / 6px 2px repeat-x;
+  opacity: 0; visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.25s ease, visibility 0s linear 0.25s;
+}
+.out-leader.is-shown { opacity: 0.55; visibility: visible; transition: opacity 0.3s ease 0.15s, visibility 0s; }
+.out-leader.is-shown.is-zooming { opacity: 0; transition-duration: 0.12s; transition-delay: 0s; }
+.out-tail[data-dir="down"]  { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.out-tail[data-dir="up"]    { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.out-tail[data-dir="left"],
+.out-tail[data-dir="right"] { width: 14px; height: 26px; }
+.out-tail[data-dir="left"]  { clip-path: polygon(0 50%, 100% 0, 100% 100%); }
+.out-tail[data-dir="right"] { clip-path: polygon(0 0, 100% 50%, 0 100%); }
 
 /* ---- Bottom-center dock: prev arrow, current-page pill, next arrow ---- */
 .out-dock {
@@ -371,11 +768,17 @@ body.page-loaded .out-panel { opacity: 1; transform: none; }
 body.page-loaded .out-dock { opacity: 1; }
 .out-dock [hidden] { display: none !important; }
 
-/* Names the page you're on; the arrows move between pages. */
+/* Names the page you're on; the arrows move between pages, and tapping
+   it opens a menu of every page. */
+.out-pillwrap { position: relative; }
 .out-pagepill {
+  appearance: none; -webkit-appearance: none;
+  display: block;
   width: 230px; height: var(--out-dock-h);
   box-sizing: border-box;
   padding: 4px;
+  font-family: inherit; line-height: 1;
+  cursor: pointer;
   border-radius: 999px;
   background: var(--out-panel-bg);
   border: 1px solid var(--out-panel-border);
@@ -392,7 +795,58 @@ body.page-loaded .out-dock { opacity: 1; }
   background: var(--out-thumb);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
 }
-.out-pagepill i { color: var(--out-accent); }
+/* Neutral, not Strava orange: the pages cover lots of different things. */
+.out-pagepill i { color: var(--out-icon); }
+.out-pagepill:focus-visible { outline: 2px solid var(--out-accent); outline-offset: 2px; }
+.out-pill-caret {
+  margin-left: -2px;
+  color: var(--out-muted);
+  transition: transform 0.25s ease;
+}
+.out-pagepill[aria-expanded="true"] .out-pill-caret { transform: rotate(180deg); }
+
+.out-menu {
+  position: absolute;
+  left: 50%; bottom: calc(100% + 10px);
+  width: 230px;
+  box-sizing: border-box;
+  margin: 0; padding: 6px;
+  list-style: none;
+  border-radius: 22px;
+  background: var(--out-panel-bg);
+  border: 1px solid var(--out-panel-border);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2), 0 2px 6px rgba(0, 0, 0, 0.08);
+  opacity: 0; visibility: hidden;
+  transform: translate(-50%, 8px) scale(0.97);
+  transform-origin: 50% 100%;
+  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.3, 1.2, 0.5, 1), visibility 0s linear 0.22s;
+}
+.out-menu.is-open {
+  opacity: 1; visibility: visible;
+  transform: translate(-50%, 0);
+  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.3, 1.2, 0.5, 1), visibility 0s;
+}
+.out-menu li { margin: 0; padding: 0; }
+.out-menu button {
+  appearance: none; -webkit-appearance: none;
+  width: 100%; height: 44px;
+  display: flex; align-items: center; gap: 12px;
+  padding: 0 16px;
+  border: 0; border-radius: 999px;
+  background: transparent;
+  font: inherit; font-size: 0.9rem; font-weight: 600;
+  color: var(--out-text);
+  text-align: left;
+  cursor: pointer;
+}
+.out-menu button i { width: 20px; text-align: center; color: var(--out-icon-dim); transition: color 0.15s; }
+.out-menu button:hover i { color: var(--out-icon); }
+.out-menu button:hover { background: var(--out-thumb); }
+.out-menu button[aria-current="page"] { background: var(--out-thumb); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14); }
+.out-menu button[aria-current="page"] i { color: var(--out-icon); }
+.out-menu button:focus-visible { outline: 2px solid var(--out-accent); outline-offset: -2px; }
 .out-dock .is-entering { animation: out-pop 0.3s cubic-bezier(0.3, 1.3, 0.5, 1); }
 @keyframes out-pop { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
 .out-dock > * { pointer-events: auto; }
@@ -426,7 +880,7 @@ body.page-loaded .out-dock { opacity: 1; }
 .out-title {
   margin: 0;
   font-family: inherit;
-  font-size: 1.55rem; font-weight: 700; line-height: 1.15;
+  font-size: 1.4rem; font-weight: 700; line-height: 1.15;
   color: var(--out-text);
   letter-spacing: -0.01em;
 }
@@ -462,7 +916,7 @@ body.page-loaded .out-dock { opacity: 1; }
 }
 
 .out-stats {
-  margin: 18px 0 0;
+  margin: 14px 0 0;
   display: grid;
   grid-template-columns: auto auto auto;
   justify-content: space-between;
@@ -471,10 +925,6 @@ body.page-loaded .out-dock { opacity: 1; }
   padding-top: 14px;
 }
 .out-stats > div { min-width: 0; }
-.out-stats--book { justify-content: start; column-gap: 28px; }
-.out-stats--music dd.out-fav {
-  max-width: 9.5em; overflow: hidden; text-overflow: ellipsis;
-}
 .out-stats[hidden] { display: none; }
 .out-stats > div + div { padding-left: 12px; border-left: 1px solid var(--out-divider); }
 .out-stats dt {
@@ -522,39 +972,107 @@ body.page-loaded .out-dock { opacity: 1; }
 /* ---- Mobile: panel becomes a bottom sheet ---- */
 @media (max-width: 767px) {
   .out-dock { bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
-  .out-pagepill { width: 200px; }
-  .out-panel {
-    left: 12px; right: 12px; top: auto;
-    margin: 0;
-    bottom: calc(90px + env(safe-area-inset-bottom, 0px)); /* dock: 26 + 52 + 12 gap */
-    width: auto;
-    padding: 16px 18px;
-    border-radius: 18px;
-    border-left: 1px solid var(--out-panel-border);
-  }
-  .out-title { font-size: 1.3rem; }
+  .out-pagepill, .out-menu { width: 200px; }
+  .out-panel { padding: 14px 16px 15px; }
+  .out-title { font-size: 1.25rem; }
   .out-stats { margin-top: 14px; padding-top: 12px; }
   .out-stats dd { font-size: 1.1rem; }
   .out-controls { display: none; }
   .out-scrim { height: 110px; }
 }
 
+/* ---- Welcome bubble: says where you are, its tail pointing up at the
+   "Fun" nav link (or the menu button on phones). Closed with its X, and
+   stays closed on that browser (localStorage hi2-welcome-closed). Lives on
+   <body> so it sits above the masthead. ---- */
+.out-welcome {
+  --w-bg: rgba(255, 255, 255, 0.9);
+  --w-border: rgba(0, 0, 0, 0.06);
+  --w-text: #1f2326;
+  --w-muted: #5d6267;
+  position: fixed; z-index: 1001;
+  left: 0; top: 0;
+  width: 340px; max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+  padding: 14px 40px 15px 18px;
+  border-radius: 16px;
+  background: var(--w-bg);
+  border: 1px solid var(--w-border);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.06);
+  font-family: "IBM Plex Sans", Helvetica, Arial, sans-serif;
+  font-size: 0.95rem; line-height: 1.4;
+  color: var(--w-text);
+  opacity: 0; visibility: hidden;
+  transform: translateY(-6px) scale(0.96);
+  transition: opacity 0.25s ease, transform 0.3s ease, visibility 0s linear 0.3s;
+}
+.out-welcome.is-shown {
+  opacity: 1; visibility: visible; transform: none;
+  transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.3, 1.3, 0.5, 1), visibility 0s;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .out-welcome {
+    --w-bg: rgba(28, 29, 31, 0.88); --w-border: rgba(255, 255, 255, 0.1);
+    --w-text: #f2f2f2; --w-muted: #a4a8ad;
+  }
+}
+:root[data-theme="dark"] .out-welcome {
+  --w-bg: rgba(28, 29, 31, 0.88); --w-border: rgba(255, 255, 255, 0.1);
+  --w-text: #f2f2f2; --w-muted: #a4a8ad;
+}
+/* Tail: up toward the nav link. --tail-x is set by placeWelcome(). */
+.out-welcome::before {
+  content: "";
+  position: absolute; bottom: 100%;
+  left: calc(var(--tail-x, 50%) - 11px);
+  width: 22px; height: 11px;
+  background: var(--w-bg);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.out-welcome p { margin: 0; }
+.out-welcome strong { display: block; font-weight: 600; }
+.out-welcome span { color: var(--w-muted); }
+.out-welcome-x {
+  appearance: none; -webkit-appearance: none;
+  position: absolute; top: 8px; right: 8px;
+  width: 28px; height: 28px;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0; border: 0; border-radius: 999px;
+  background: transparent;
+  color: var(--w-muted);
+  cursor: pointer;
+}
+.out-welcome-x:hover { background: rgba(127, 127, 127, 0.15); color: var(--w-text); }
+.out-welcome-x:focus-visible { outline: 2px solid var(--out-accent, #FC4C02); outline-offset: 1px; }
+
 @media (prefers-reduced-motion: reduce) {
-  .out-panel, .out-dock, .out-body, .out-findroute,
+  .out-welcome { transition: none; }
+  .out-panel, .out-tail, .out-leader, .out-dock, .out-body, .out-findroute,
   .out-book, .out-book-cover, .out-controls, .out-photos, .out-photo img,
-  .out-music, .out-sleeve, .out-record { transition: none; }
-  .out-music.is-active .out-disc { animation: none; }
+  .out-music, .out-album, .out-menu,
+  .out-weather, .out-wx, .out-mastodon, .out-convo { transition: none; }
+  .out-star, .out-drop, .out-flake { animation: none; }
+  .out-duolingo, .out-github { transition: none; }
+  .out-duo { transition: none; }
+  .out-graph.is-playing .out-cell { animation: none; }
   .out-dock .is-entering { animation: none; }
 }
 </style>
 
-<h1 class="out-visually-hidden">Recent rides, runs and reading</h1>
+<div class="out-welcome" id="out-welcome" role="note" aria-label="Welcome">
+  <p><strong>Hello from Brooklyn, NY!</strong><span>A snapshot of my life outside of work</span></p>
+  <button type="button" class="out-welcome-x" id="out-welcome-x" aria-label="Close">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+</div>
+<h1 class="out-visually-hidden">Recent rides, runs, reading, listening, photos, posts and weather</h1>
 
 <div class="out-stage" id="out-stage">
   <div class="out-map" id="out-map" aria-label="Map of the selected activity's route" role="img"></div>
   {% if site.data.reading.title %}
   <div class="out-book" id="out-book" aria-hidden="true">
-    <div class="out-blurbg" style="background-image: url('{{ site.data.reading.cover | relative_url }}');"></div>
     <div class="out-book-cover" id="out-book-cover">
       <img src="{{ site.data.reading.cover | relative_url }}" alt="Cover of {{ site.data.reading.title | escape }} by {{ site.data.reading.author | escape }}">
     </div>
@@ -562,38 +1080,70 @@ body.page-loaded .out-dock { opacity: 1; }
   {% endif %}
   {% if site.data.listening.album %}
   <div class="out-music" id="out-music" aria-hidden="true">
-    <div class="out-blurbg" id="out-music-bg"></div>
-    <div class="out-vinyl" id="out-vinyl">
-      <div class="out-record" aria-hidden="true">
-        <div class="out-disc"><div class="out-disc-label" id="out-disc-label"></div></div>
-      </div>
-      <div class="out-sleeve">
-        <img id="out-music-art" alt="{{ site.data.listening.album | escape }} by {{ site.data.listening.artist | escape }}">
-      </div>
+    <div class="out-album" id="out-album">
+      <img id="out-music-art" crossorigin="anonymous" alt="{{ site.data.listening.album | escape }} by {{ site.data.listening.artist | escape }}">
     </div>
   </div>
   {% endif %}
+  <div class="out-weather" id="out-weather" aria-hidden="true">
+    <div class="out-sky"></div>
+    <div class="out-fx" id="out-fx" aria-hidden="true"></div>
+    <div class="out-wx" id="out-wx">
+      <p class="out-wx-place"><i class="fas fa-location-arrow" aria-hidden="true"></i>Brooklyn, NY</p>
+      <p class="out-temp" id="out-temp" aria-live="polite"></p>
+      <div class="out-statpill">
+        <span><i id="out-wx-icon" class="fas fa-cloud-sun" aria-hidden="true"></i><span id="out-weather-cond">Weather</span></span>
+        <span>High <span id="out-wx-hi">-</span></span>
+        <span>Low <span id="out-wx-lo">-</span></span>
+      </div>
+    </div>
+    <a class="out-credit" href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a>
+  </div>
+  <div class="out-mastodon" id="out-mastodon" aria-hidden="true">
+    <div class="out-convo" id="out-convo">
+      <div class="out-post-bubble" id="out-post-bubble"><div class="out-post-text" id="out-post-text"></div></div>
+      <a class="out-post-meta" id="out-post-meta" target="_blank" rel="noopener">
+        <span class="out-post-logo"><i class="fab fa-mastodon" aria-hidden="true"></i><span class="out-visually-hidden">Mastodon</span></span>
+        <span class="out-post-who">
+          <strong id="out-post-name">Justin Pocta</strong>
+          <span><span id="out-post-handle">@justinpocta@mastodon.social</span> &middot; <span id="out-post-date"></span></span>
+        </span>
+      </a>
+    </div>
+  </div>
+  <div class="out-duolingo" id="out-duolingo" aria-hidden="true">
+    <div class="out-duo" id="out-duo">
+      <span class="out-duo-owl" role="img" aria-label="Duolingo"></span>
+      <p class="out-duo-fr" id="out-duo-fr" lang="fr"></p>
+      <div class="out-statpill">
+        <span><span class="out-flag-fr" aria-hidden="true"></span>Fran&ccedil;ais</span>
+        <span><span>Level <b>{{ site.data.duolingo.french_level }}</b> on Duolingo</span></span>
+        <span class="out-duo-streak"><span><b>{{ site.data.duolingo.streak }}</b>-day streak</span></span>
+      </div>
+    </div>
+  </div>
+  <div class="out-github" id="out-github" aria-hidden="true">
+    <div class="out-gh" id="out-gh">
+      <div class="out-graph" id="out-graph" role="img" aria-label="Commits per day since June"></div>
+      <div class="out-gh-pill">
+        <a class="out-gh-seg out-gh-who" href="https://github.com/{{ site.data.github.user | default: 'justinpocta' }}" target="_blank" rel="noopener"><i class="fab fa-github" aria-hidden="true"></i><strong>GitHub</strong><span>@{{ site.data.github.user | default: 'justinpocta' }}</span></a>
+        {% if site.data.github.member_since %}<span class="out-gh-seg">Member since <b>{{ site.data.github.member_since }}</b></span>{% endif %}
+        {% if site.data.github.total_this_year %}<span class="out-gh-seg"><b>{{ site.data.github.total_this_year }}</b> commits this year</span>{% endif %}
+      </div>
+    </div>
+  </div>
   <div class="out-photos" id="out-photos" aria-hidden="true" aria-label="Recent photos">
     <div class="out-photo-grid" id="out-photo-grid"></div>
     <div class="out-photos-foot" id="out-photos-foot" hidden>
       <p class="out-photos-more">
         <a href="https://photos.justinpocta.com" target="_blank" rel="noopener">View More on Flickr <span aria-hidden="true">&rarr;</span></a>
       </p>
-      <!-- Testing only: force the grid to N photos across. -->
-      <div class="out-photo-sizes" role="group" aria-label="Photos per row">
-        <span class="out-photo-sizes-label">Grid</span>
-        <button type="button" data-cols="auto" aria-pressed="true">Auto</button>
-        <button type="button" data-cols="1" aria-pressed="false">1x1</button>
-        <button type="button" data-cols="2" aria-pressed="false">2x2</button>
-        <button type="button" data-cols="3" aria-pressed="false">3x3</button>
-        <button type="button" data-cols="4" aria-pressed="false">4x4</button>
-        <button type="button" data-cols="5" aria-pressed="false">5x5</button>
-        <button type="button" data-cols="6" aria-pressed="false">6x6</button>
-      </div>
     </div>
   </div>
   <div class="out-scrim" aria-hidden="true"></div>
 
+  <span class="out-leader" id="out-leader" aria-hidden="true"></span>
+  <span class="out-tail" id="out-tail" aria-hidden="true"></span>
   <section class="out-panel" id="out-panel">
     <div class="out-body" id="out-body" aria-live="polite">
       <div class="out-title-row">
@@ -608,15 +1158,6 @@ body.page-loaded .out-dock { opacity: 1; }
         <div><dt>Time</dt><dd id="out-time">-</dd></div>
         <div><dt id="out-rate-label">Pace</dt><dd><span id="out-rate">-</span><small id="out-rate-unit"></small></dd></div>
       </dl>
-      <dl class="out-stats out-stats--book" id="out-stats-book" hidden>
-        <div><dt>Published</dt><dd id="out-book-published">-</dd></div>
-        <div><dt>Pages</dt><dd id="out-book-pages">-</dd></div>
-      </dl>
-      <dl class="out-stats out-stats--music" id="out-stats-music" hidden>
-        <div><dt>Favorite track</dt><dd class="out-fav" id="out-music-fav">-</dd></div>
-        <div><dt>Released</dt><dd id="out-music-released">-</dd></div>
-        <div><dt>Tracks</dt><dd id="out-music-tracks">-</dd></div>
-      </dl>
     </div>
   </section>
 
@@ -624,8 +1165,11 @@ body.page-loaded .out-dock { opacity: 1; }
     <button type="button" class="out-page-btn" data-page="-1" aria-label="Previous">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
     </button>
-    <div class="out-pagepill" id="out-pill">
-      <span id="out-pill-chip"><i class="fas fa-biking" id="out-pill-icon" aria-hidden="true"></i><span id="out-pill-label">Ride</span></span>
+    <div class="out-pillwrap">
+      <button type="button" class="out-pagepill" id="out-pill" aria-haspopup="true" aria-expanded="false" aria-controls="out-menu">
+        <span id="out-pill-chip"><i class="fas fa-biking" id="out-pill-icon" aria-hidden="true"></i><span id="out-pill-label">Ride</span><svg class="out-pill-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span>
+      </button>
+      <ul class="out-menu" id="out-menu" aria-label="Pages"></ul>
     </div>
     <button type="button" class="out-page-btn" data-page="1" aria-label="Next">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
@@ -646,8 +1190,10 @@ body.page-loaded .out-dock { opacity: 1; }
 <script type="application/json" id="out-data">{
   {% for k in out_keys %}{% assign a = sd[k] %}"{{ k }}": {% if a %}{"name": {{ a.name | jsonify }}, "distance": {{ a.distance | default: 0 }}, "moving_time": {{ a.moving_time | default: 0 }}, "start_date": {{ a.start_date | jsonify }}, "map_polyline": {{ a.map_polyline | jsonify }}}{% else %}null{% endif %}{% unless forloop.last %},{% endunless %}
   {% endfor %},
-  "music": {% if site.data.listening.album %}{"album": {{ site.data.listening.album | jsonify }}, "artist": {{ site.data.listening.artist | jsonify }}, "favorite_track": {{ site.data.listening.favorite_track | jsonify }}}{% else %}null{% endif %},
-  "book": {% if site.data.reading.title %}{"title": {{ site.data.reading.title | jsonify }}, "author": {{ site.data.reading.author | jsonify }}, "published": {{ site.data.reading.published | jsonify }}, "pages": {{ site.data.reading.pages | jsonify }}}{% else %}null{% endif %}
+  "music": {% if site.data.listening.album %}{"album": {{ site.data.listening.album | jsonify }}, "artist": {{ site.data.listening.artist | jsonify }}}{% else %}null{% endif %},
+  "duolingo": {"streak": {{ site.data.duolingo.streak | default: 0 }}, "phrase": {{ site.data.french | jsonify }}},
+  "github": {{ site.data.github | jsonify | default: "null" }},
+  "book": {% if site.data.reading.title %}{"title": {{ site.data.reading.title | jsonify }}}{% else %}null{% endif %}
 }</script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -697,6 +1243,8 @@ body.page-loaded .out-dock { opacity: 1; }
   // Keep the panel clear of the masthead: measure it with offsetTop/
   // offsetHeight, which ignore the masthead's slide-in transform.
   var stage = document.getElementById('out-stage');
+  var panelEl = document.getElementById('out-panel');
+  var tailEl = document.getElementById('out-tail');
   var masthead = document.querySelector('.masthead');
   function mastBottom() { return masthead ? masthead.offsetTop + masthead.offsetHeight : 0; }
   function syncMastHeight() { stage.style.setProperty('--out-mast-h', mastBottom() + 'px'); }
@@ -725,27 +1273,51 @@ body.page-loaded .out-dock { opacity: 1; }
     var line = L.polyline(pts, { color: '#FC4C02', weight: 4.5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false });
     var start = L.circleMarker(pts[0], { radius: 6, color: '#FC4C02', weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false });
     var end = L.circleMarker(pts[pts.length - 1], { radius: 6, color: '#fff', weight: 2.5, fillColor: '#FC4C02', fillOpacity: 1, interactive: false });
-    routes[k] = { group: L.featureGroup([halo, line, start, end]), halo: halo, line: line, end: end, bounds: line.getBounds() };
+    routes[k] = { group: L.featureGroup([halo, line, start, end]), halo: halo, line: line, end: end,
+      endLatLng: L.latLng(pts[pts.length - 1]), bounds: line.getBounds() };
   });
 
   // Padding that keeps the route out from under the panel and controls.
   // Wide screens: panel is a column on the left, controls a strip on the
   // right. Narrow screens: panel is a bottom sheet.
+  var NO_PANEL = { book: true, music: true, photos: true, weather: true, mastodon: true, duolingo: true, github: true };
   function fitPadding() {
     var W = stage.clientWidth, H = stage.clientHeight;
-    var panel = document.getElementById('out-panel').getBoundingClientRect();
     var top = mastBottom() + GAP * 0.5;
-    if (panel.bottom > H * 0.6 && panel.width > W * 0.6) {
-      return { tl: [GAP * 0.6, top], br: [GAP * 0.6, H - panel.top + GAP * 0.6] };
-    }
-    var controls = document.getElementById('out-controls').getBoundingClientRect();
     var dock = document.getElementById('out-dock').getBoundingClientRect();
-    var right = controls.width ? W - controls.left + GAP * 0.5 : GAP;
+    if (NO_PANEL[active]) {
+      var side = W < 768 ? GAP * 0.6 : GAP * 2;
+      return { tl: [side, top], br: [side, H - dock.top + GAP * 0.6] };
+    }
+    // Map pages: the open area between the masthead, the dock and (on
+    // wide screens) the zoom buttons. fit() adds room for the bubble.
+    var controls = document.getElementById('out-controls').getBoundingClientRect();
+    var side = W < 768 ? GAP * 0.6 : GAP;
+    var right = controls.width ? W - controls.left + GAP * 0.5 : side;
     var bottom = dock.height ? H - dock.top + GAP * 0.5 : GAP;
-    return { tl: [panel.right + GAP, top], br: [right, bottom] };
+    return { tl: [side, top], br: [right, bottom] };
+  }
+  // Which side of the route the bubble sits on: the side nearest the
+  // route's end. Left or right on landscape screens (width is cheap
+  // there), above or below on portrait ones and phones.
+  var TAIL = 16;   // room for the tail between the route and the bubble
+  var MARGIN = 10; // plus the end marker's radius, so nothing touches
+  function bubbleSide(r) {
+    var b = r.bounds, e = r.endLatLng;
+    var fx = (e.lng - b.getWest()) / ((b.getEast() - b.getWest()) || 1);
+    var fy = (b.getNorth() - e.lat) / ((b.getNorth() - b.getSouth()) || 1);
+    if (stage.clientWidth >= 768 && stage.clientWidth >= stage.clientHeight) return fx >= 0.5 ? 'right' : 'left';
+    return fy >= 0.5 ? 'below' : 'above';
   }
   function fit(key, animate) {
-    var p = fitPadding();
+    var p = fitPadding(), r = routes[key];
+    // Leave room for the bubble beside the route's end.
+    r.side = bubbleSide(r);
+    var bw = panelEl.offsetWidth + TAIL + MARGIN, bh = panelEl.offsetHeight + TAIL + MARGIN;
+    if (r.side === 'right') p.br[0] += bw;
+    if (r.side === 'left') p.tl[0] += bw;
+    if (r.side === 'above') p.tl[1] += bh;
+    if (r.side === 'below') p.br[1] += bh;
     var opts = { paddingTopLeft: p.tl, paddingBottomRight: p.br, maxZoom: 16 };
     if (animate && !reduceMotion) {
       opts.duration = 1.1;
@@ -802,32 +1374,88 @@ body.page-loaded .out-dock { opacity: 1; }
     }, dur + 50);
   }
 
+  // ---- route bubble ----
+  // The bubble sits just outside the route's outline, on the side fit()
+  // made room for, lined up with the end as closely as it can be. Its tail
+  // points at the end; when the end is further in than the tail can
+  // reach, a dotted leader line runs the rest of the way. If the visitor
+  // zooms or pans so the route fills the screen, the bubble just stays on
+  // screen (and may cover some of it).
+  var bubbleOn = false;
+  var leaderEl = document.getElementById('out-leader');
+  function positionBubble() {
+    var r = routes[active];
+    if (!r || !bubbleOn) return;
+    var W = stage.clientWidth, H = stage.clientHeight;
+    var bw = panelEl.offsetWidth, bh = panelEl.offsetHeight;
+    var dock = document.getElementById('out-dock').getBoundingClientRect();
+    var controls = document.getElementById('out-controls').getBoundingClientRect();
+    var safe = { l: 12, t: mastBottom() + 8, r: (controls.width ? controls.left : W) - 12, b: dock.top - 12 };
+    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+    var e = map.latLngToContainerPoint(r.endLatLng);
+    var nw = map.latLngToContainerPoint(r.bounds.getNorthWest());
+    var se = map.latLngToContainerPoint(r.bounds.getSouthEast());
+    var off = TAIL + MARGIN, left, top, dir;
+    if (r.side === 'right') { left = se.x + off; top = e.y - bh / 2; dir = 'left'; }
+    else if (r.side === 'left') { left = nw.x - off - bw; top = e.y - bh / 2; dir = 'right'; }
+    else if (r.side === 'above') { left = e.x - bw / 2; top = nw.y - off - bh; dir = 'down'; }
+    else { left = e.x - bw / 2; top = se.y + off; dir = 'up'; }
+    left = clamp(left, safe.l, safe.r - bw);
+    top = clamp(top, safe.t, safe.b - bh);
+    panelEl.style.left = Math.round(left) + 'px';
+    panelEl.style.top = Math.round(top) + 'px';
+    // Tail on the edge facing the route, as close to the end as it goes.
+    var tx, ty, tip;
+    if (dir === 'left' || dir === 'right') {
+      ty = clamp(e.y, top + 24, top + bh - 24) - 13;
+      tx = dir === 'left' ? left - 13 : left + bw - 1;
+      tip = { x: dir === 'left' ? left - 13 : left + bw + 13, y: ty + 13 };
+    } else {
+      tx = clamp(e.x, left + 24, left + bw - 24) - 13;
+      ty = dir === 'down' ? top + bh - 1 : top - 13;
+      tip = { x: tx + 13, y: dir === 'down' ? top + bh + 13 : top - 13 };
+    }
+    tailEl.dataset.dir = dir;
+    tailEl.style.left = Math.round(tx) + 'px';
+    tailEl.style.top = Math.round(ty) + 'px';
+    var onScreen = e.x >= 0 && e.x <= W && e.y >= 0 && e.y <= H;
+    tailEl.classList.toggle('is-shown', bubbleOn && onScreen);
+    // Leader from the tail's point to the edge of the end marker.
+    var dx = e.x - tip.x, dy = e.y - tip.y, dist = Math.sqrt(dx * dx + dy * dy) - 8;
+    var lead = bubbleOn && onScreen && dist > 6;
+    leaderEl.classList.toggle('is-shown', lead);
+    if (lead) {
+      leaderEl.style.left = Math.round(tip.x) + 'px';
+      leaderEl.style.top = Math.round(tip.y - 1) + 'px';
+      leaderEl.style.width = Math.round(dist) + 'px';
+      leaderEl.style.transform = 'rotate(' + Math.atan2(dy, dx) + 'rad)';
+    }
+    // Grow out of the tail.
+    panelEl.style.transformOrigin = (tx + 13 - left) + 'px ' + (ty + 7 - top) + 'px';
+  }
+  function showBubble(on) {
+    bubbleOn = on;
+    panelEl.classList.toggle('is-shown', on);
+    if (on) positionBubble();
+    else { tailEl.classList.remove('is-shown'); leaderEl.classList.remove('is-shown'); }
+  }
+  var bubbleFrame = 0;
+  map.on('move', function () {
+    cancelAnimationFrame(bubbleFrame);
+    bubbleFrame = requestAnimationFrame(positionBubble);
+  });
+  map.on('zoomstart', function () { [panelEl, tailEl, leaderEl].forEach(function (el) { el.classList.add('is-zooming'); }); });
+  map.on('zoomend', function () {
+    positionBubble();
+    [panelEl, tailEl, leaderEl].forEach(function (el) { el.classList.remove('is-zooming'); });
+  });
+
   // ---- panel ----
   var body = document.getElementById('out-body');
   var routeStats = document.getElementById('out-stats-route');
-  var bookStats = document.getElementById('out-stats-book');
-  var musicStats = document.getElementById('out-stats-music');
   function fillPanel(key) {
-    if (key === 'photos') return; // panel is hidden there
+    if (NO_PANEL[key]) return; // panel is hidden there
     routeStats.hidden = !routes[key];
-    bookStats.hidden = key !== 'book';
-    musicStats.hidden = key !== 'music';
-    if (key === 'music') {
-      document.getElementById('out-title').textContent = MUSIC.album;
-      document.getElementById('out-date').textContent = MUSIC.artist || '';
-      document.getElementById('out-music-fav').textContent = MUSIC.favorite_track || '-';
-      document.getElementById('out-music-fav').title = MUSIC.favorite_track || '';
-      document.getElementById('out-music-released').textContent = MUSIC.released || '-';
-      document.getElementById('out-music-tracks').textContent = MUSIC.tracks || '-';
-      return;
-    }
-    if (key === 'book') {
-      document.getElementById('out-title').textContent = BOOK.title;
-      document.getElementById('out-date').textContent = BOOK.author || '';
-      document.getElementById('out-book-published').textContent = BOOK.published || '-';
-      document.getElementById('out-book-pages').textContent = BOOK.pages || '-';
-      return;
-    }
     var a = data[key];
     var miles = a.distance / 1609.34;
     document.getElementById('out-date').textContent = fmtDate(a.start_date);
@@ -851,25 +1479,89 @@ body.page-loaded .out-dock { opacity: 1; }
   var PAGES = KEYS.filter(function (k) { return routes[k]; });
   if (BOOK) PAGES.push('book');
   if (MUSIC) PAGES.push('music');
-  PAGES.push('photos');
+  PAGES.push('photos', 'weather', 'mastodon', 'github');
+  if (data.duolingo && data.duolingo.phrase && data.duolingo.phrase.fr) PAGES.push('duolingo');
+
+  // ---- cover colors (reading + listening backdrops) ----
+  // Background = the most common color around the cover's edges, so the
+  // artwork bleeds into the screen. Glow = the cover's most vivid common
+  // color, shown softly behind it (invisible when it matches the edges).
+  function coverColors(img) {
+    var N = 40, c = document.createElement('canvas');
+    c.width = c.height = N;
+    var ctx = c.getContext('2d', { willReadFrequently: true });
+    var px;
+    try { ctx.drawImage(img, 0, 0, N, N); px = ctx.getImageData(0, 0, N, N).data; }
+    catch (e) { return null; } // cross-origin image without CORS
+    var edge = {}, all = {};
+    function add(map, k, r, g, b) {
+      var e = map[k] || (map[k] = { n: 0, r: 0, g: 0, b: 0 });
+      e.n++; e.r += r; e.g += g; e.b += b;
+    }
+    for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) {
+      var i = (y * N + x) * 4, r = px[i], g = px[i + 1], b = px[i + 2];
+      var k = (r >> 4) + ',' + (g >> 4) + ',' + (b >> 4);
+      add(all, k, r, g, b);
+      if (x < 3 || y < 3 || x >= N - 3 || y >= N - 3) add(edge, k, r, g, b);
+    }
+    function avg(e) { return [Math.round(e.r / e.n), Math.round(e.g / e.n), Math.round(e.b / e.n)]; }
+    function sat(c) { var mx = Math.max.apply(0, c), mn = Math.min.apply(0, c); return mx ? (mx - mn) / mx : 0; }
+    var base = null, baseN = 0, glow = null, glowScore = 0;
+    Object.keys(edge).forEach(function (k) { if (edge[k].n > baseN) { baseN = edge[k].n; base = avg(edge[k]); } });
+    Object.keys(all).forEach(function (k) {
+      var c = avg(all[k]), sc = all[k].n * Math.pow(sat(c), 2);
+      if (Math.max.apply(0, c) > 60 && sc > glowScore) { glowScore = sc; glow = c; }
+    });
+    function lum(c) {
+      var l = c.map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+      return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2];
+    }
+    return {
+      bg: 'rgb(' + base.join(',') + ')',
+      glow: glow ? 'rgba(' + glow.join(',') + ',0.38)' : 'transparent',
+      tone: lum(base) > 0.35 ? 'light' : 'dark',
+    };
+  }
+  function paintBackdrop(layer, img) {
+    var c = coverColors(img);
+    if (!c) return;
+    layer.style.setProperty('--out-art-bg', c.bg);
+    layer.style.setProperty('--out-art-glow', c.glow);
+    layer.dataset.tone = c.tone;
+    if (layer.classList.contains('is-active')) setNavTone(active);
+  }
+  // Glow sits behind the cover wherever it's been placed.
+  function centerGlow(layer, el) {
+    layer.style.setProperty('--out-art-x', (parseFloat(el.style.left) + parseFloat(el.style.width) / 2) + 'px');
+    layer.style.setProperty('--out-art-y', (parseFloat(el.style.top) + parseFloat(el.style.height) / 2) + 'px');
+  }
+  // Nav text light or dark to suit what's behind it.
+  function setNavTone(key) {
+    var layer = /^(book|music|weather|mastodon|duolingo|github)$/.test(key) && document.getElementById('out-' + key);
+    var tone = key === 'photos' ? 'dark' : layer ? layer.dataset.tone : null;
+    document.body.classList.toggle('out-ondark', tone === 'dark');
+    document.body.classList.toggle('out-onlight', tone === 'light');
+  }
 
   // ---- listening view ----
-  // Artwork, release year and track count come live from iTunes (same
-  // lookup as the Hi page's music card), matched on album + artist.
+  // Artwork comes live from iTunes (same lookup as the Hi page's music
+  // card), matched on album + artist, and fills the open area.
   var musicLayer = document.getElementById('out-music');
-  var vinyl = document.getElementById('out-vinyl');
+  var album = document.getElementById('out-album');
   function layoutMusic() {
-    if (!vinyl) return;
+    if (!album) return;
     var p = fitPadding();
     var W = stage.clientWidth, H = stage.clientHeight;
     var areaW = W - p.tl[0] - p.br[0], areaH = H - p.tl[1] - p.br[1];
-    var SPREAD = 1.5; // sleeve plus the half-pulled-out record
-    var size = Math.min(areaH, areaW / SPREAD, 560);
-    vinyl.style.setProperty('--s', Math.round(size) + 'px');
-    vinyl.style.width = Math.round(size * SPREAD) + 'px';
-    vinyl.style.height = Math.round(size) + 'px';
-    vinyl.style.left = Math.round(p.tl[0] + (areaW - size * SPREAD) / 2) + 'px';
-    vinyl.style.top = Math.round(p.tl[1] + (areaH - size) / 2) + 'px';
+    // Shrink a touch so the tilted corners stay inside the area too.
+    var t = Math.abs(parseFloat(getComputedStyle(album).getPropertyValue('--out-tilt')) || 0) * Math.PI / 180;
+    // 85% of the open height (like the book), so there's clear space above
+    // the arrows.
+    var size = Math.round(Math.min(areaH * 0.85, areaW, 760) / (Math.cos(t) + Math.sin(t)));
+    album.style.width = album.style.height = size + 'px';
+    album.style.left = Math.round(p.tl[0] + (areaW - size) / 2) + 'px';
+    album.style.top = Math.round(p.tl[1] + (areaH - size) / 2) + 'px';
+    centerGlow(musicLayer, album);
   }
   if (MUSIC) {
     var norm = function (t) { return (t || '').toLowerCase().replace(/[^a-z0-9]/g, ''); };
@@ -881,18 +1573,412 @@ body.page-loaded .out-dock { opacity: 1; }
           return norm(r.collectionName) === norm(MUSIC.album) && norm(r.artistName) === norm(MUSIC.artist);
         })[0] || results[0];
         if (!match) return;
-        var art = match.artworkUrl100.replace('100x100bb', '1200x1200bb');
         var img = document.getElementById('out-music-art');
-        img.addEventListener('load', function () { img.classList.add('loaded'); });
-        img.src = art;
-        document.getElementById('out-disc-label').style.backgroundImage = 'url("' + art + '")';
-        document.getElementById('out-music-bg').style.backgroundImage = 'url("' + art + '")';
-        if (match.releaseDate) MUSIC.released = new Date(match.releaseDate).getUTCFullYear();
-        if (match.trackCount) MUSIC.tracks = match.trackCount;
-        if (active === 'music') fillPanel('music');
+        img.addEventListener('load', function () {
+          img.classList.add('loaded');
+          paintBackdrop(musicLayer, img);
+        });
+        img.src = match.artworkUrl100.replace('100x100bb', '1200x1200bb');
       })
       .catch(function () {});
   }
+
+  // Fit an element into the open area (screen minus masthead, dock and
+  // the page's caption), returning the box it was given.
+  function openArea(maxW) {
+    var p = fitPadding();
+    var W = stage.clientWidth, H = stage.clientHeight;
+    var w = Math.min(W - p.tl[0] - p.br[0], maxW || Infinity), h = H - p.tl[1] - p.br[1];
+    return { left: p.tl[0] + (W - p.tl[0] - p.br[0] - w) / 2, top: p.tl[1], width: w, height: h };
+  }
+  function place(el, box) {
+    el.style.left = Math.round(box.left) + 'px';
+    el.style.top = Math.round(box.top) + 'px';
+    el.style.width = Math.round(box.width) + 'px';
+    el.style.height = Math.round(box.height) + 'px';
+  }
+
+  // ---- weather (Open-Meteo, Brooklyn; same source as the Hi page card) ----
+  var weatherLayer = document.getElementById('out-weather');
+  var tempEl = document.getElementById('out-temp');
+  var WX_LABELS = {
+    0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Fog', 48: 'Fog',
+    51: 'Light drizzle', 53: 'Drizzle', 55: 'Heavy drizzle', 56: 'Freezing drizzle', 57: 'Freezing drizzle',
+    61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 66: 'Freezing rain', 67: 'Freezing rain',
+    71: 'Light snow', 73: 'Snow', 75: 'Heavy snow', 77: 'Snow grains',
+    80: 'Rain showers', 81: 'Rain showers', 82: 'Heavy showers', 85: 'Snow showers', 86: 'Snow showers',
+    95: 'Thunderstorm', 96: 'Thunderstorm', 99: 'Thunderstorm',
+  };
+  function wxKind(code) {
+    if (code <= 1) return 'clear';
+    if (code <= 48) return 'cloudy';
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+    if (code >= 95) return 'storm';
+    return 'rain';
+  }
+  // Sky for each kind of weather, day and night: [gradient, tone]. Tone is
+  // what the nav and numeral sit on ('dark' = light text).
+  var SKIES = {
+    clear:  { day: ['linear-gradient(180deg, #3b86d1 0%, #78b4e6 55%, #f0d49c 100%)', 'dark'],
+              night: ['linear-gradient(180deg, #070d22 0%, #14224a 60%, #2c3d6b 100%)', 'dark'] },
+    cloudy: { day: ['linear-gradient(180deg, #6f879d 0%, #9fb0c0 60%, #cfd8e0 100%)', 'dark'],
+              night: ['linear-gradient(180deg, #151a22 0%, #262e3a 60%, #3a4452 100%)', 'dark'] },
+    rain:   { day: ['linear-gradient(180deg, #4d5f71 0%, #73869a 60%, #9eadbb 100%)', 'dark'],
+              night: ['linear-gradient(180deg, #10151d 0%, #1f2935 60%, #2e3a48 100%)', 'dark'] },
+    snow:   { day: ['linear-gradient(180deg, #a9bccd 0%, #cfdbe6 60%, #eef3f7 100%)', 'light'],
+              night: ['linear-gradient(180deg, #1c2433 0%, #333f52 60%, #4b586c 100%)', 'dark'] },
+    storm:  { day: ['linear-gradient(180deg, #3a3752 0%, #5b5677 60%, #827c9c 100%)', 'dark'],
+              night: ['linear-gradient(180deg, #0f0e19 0%, #1f1c30 60%, #34304a 100%)', 'dark'] },
+  };
+  // Stars on clear nights, falling rain, drifting snow. Random each visit.
+  function weatherFx(kind, code, isDay) {
+    var fx = document.getElementById('out-fx');
+    fx.innerHTML = '';
+    function rnd(a, b) { return a + Math.random() * (b - a); }
+    function add(cls, css) {
+      var d = document.createElement('span');
+      d.className = cls;
+      Object.keys(css).forEach(function (k) { d.style[k] = css[k]; });
+      fx.appendChild(d);
+    }
+    var i;
+    if (kind === 'clear' && !isDay) {
+      for (i = 0; i < 90; i++) {
+        var sz = rnd(1, 2.6).toFixed(1) + 'px';
+        add('out-star', { left: rnd(0, 100) + '%', top: rnd(0, 78) + '%', width: sz, height: sz,
+          animationDuration: rnd(2.5, 6) + 's', animationDelay: -rnd(0, 6) + 's' });
+      }
+    } else if (kind === 'rain' || kind === 'storm') {
+      var n = (code === 51 || code === 61 || code === 80) ? 45 : (code >= 65 ? 120 : 80);
+      for (i = 0; i < n; i++) {
+        add('out-drop', { left: rnd(0, 110) + '%', opacity: rnd(0.4, 1).toFixed(2),
+          animationDuration: rnd(0.55, 0.95) + 's', animationDelay: -rnd(0, 1) + 's' });
+      }
+    } else if (kind === 'snow') {
+      for (i = 0; i < 70; i++) {
+        var f = rnd(2, 5.5).toFixed(1) + 'px';
+        add('out-flake', { left: rnd(0, 100) + '%', width: f, height: f, opacity: rnd(0.5, 1).toFixed(2),
+          animationDuration: rnd(8, 16) + 's', animationDelay: -rnd(0, 16) + 's' });
+      }
+    }
+  }
+  // The numeral fills the open area above the caption, as big as fits.
+  var wxEl = document.getElementById('out-wx');
+  function layoutWeather() {
+    if (!weatherLayer) return;
+    var box = openArea();
+    place(wxEl, box);
+    var inner = tempEl.firstChild;
+    if (!inner || inner.nodeType !== 1) return;
+    // Numeral gets whatever height the location line and pill leave.
+    var rest = wxEl.querySelector('.out-wx-place').offsetHeight + wxEl.querySelector('.out-statpill').offsetHeight + 16 + 28;
+    var fs = Math.min((box.height - rest) / 0.86, 440);
+    tempEl.style.fontSize = fs + 'px';
+    var w = inner.offsetWidth;
+    if (w > box.width * 0.9) tempEl.style.fontSize = (fs * box.width * 0.9 / w) + 'px';
+  }
+  function wxIcon(kind, isDay) {
+    return { clear: isDay ? 'fa-sun' : 'fa-moon', cloudy: isDay ? 'fa-cloud-sun' : 'fa-cloud-moon',
+      rain: 'fa-cloud-rain', snow: 'fa-snowflake', storm: 'fa-bolt' }[kind];
+  }
+  fetch('https://api.open-meteo.com/v1/forecast?latitude=40.6782&longitude=-73.9442'
+    + '&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min'
+    + '&temperature_unit=fahrenheit&timezone=America%2FNew_York')
+    .then(function (res) { return res.json(); })
+    .then(function (d) {
+      if (!d || !d.current) throw new Error('no weather');
+      var code = d.current.weather_code, isDay = d.current.is_day === 1;
+      var kind = wxKind(code), sky = SKIES[kind][isDay ? 'day' : 'night'];
+      weatherLayer.style.setProperty('--out-sky', sky[0]);
+      weatherLayer.style.setProperty('--out-sky-text', sky[1] === 'light' ? '#26313c' : '#fff');
+      weatherLayer.dataset.tone = sky[1];
+      weatherFx(kind, code, isDay);
+      var hi = d.daily && d.daily.temperature_2m_max ? Math.round(d.daily.temperature_2m_max[0]) : null;
+      var lo = d.daily && d.daily.temperature_2m_min ? Math.round(d.daily.temperature_2m_min[0]) : null;
+      tempEl.innerHTML = '<span>' + Math.round(d.current.temperature_2m) + '<sup>&deg;</sup></span>';
+      tempEl.setAttribute('aria-label', Math.round(d.current.temperature_2m) + ' degrees Fahrenheit');
+      document.getElementById('out-weather-cond').textContent = WX_LABELS[code] || 'Weather';
+      document.getElementById('out-wx-icon').className = 'fas ' + wxIcon(kind, isDay);
+      if (hi !== null) {
+        document.getElementById('out-wx-hi').innerHTML = hi + '&deg;';
+        document.getElementById('out-wx-lo').innerHTML = lo + '&deg;';
+      }
+      layoutWeather();
+      wxEl.classList.add('is-ready');
+      if (active === 'weather') { layoutWeather(); setNavTone('weather'); }
+    })
+    .catch(function () {
+      document.getElementById('out-weather-cond').textContent = "Couldn't load weather";
+      wxEl.classList.add('is-ready');
+    });
+
+  // ---- Mastodon: latest public post (same account as the Hi page card) ----
+  var mastoLayer = document.getElementById('out-mastodon');
+  var convoEl = document.getElementById('out-convo');
+  var bubbleEl = document.getElementById('out-post-bubble');
+  var postText = document.getElementById('out-post-text');
+  var postImg = null, postRatio = null; // set when the post has a photo
+  // Biggest text where the bubble plus the logo row fit the open area
+  // (and no word has to break). A photo, if any, sits at the top of the
+  // bubble at a fixed share of the height.
+  var postHtml = '', postHtmlHyph = '';
+  // Soft hyphens inside very long words (12+ letters, nothing like emoji
+  // in them), never within 3 letters of either end, so a word like
+  // "TEEEEEXXXXXXXAAAAAAS!" can wrap as "TEEEEEXXXXXX-" / "XAAAAAAS!".
+  function hyphenate(html) {
+    var box = document.createElement('div');
+    box.innerHTML = html;
+    var walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    var node, changed = false;
+    while ((node = walker.nextNode())) {
+      node.nodeValue = node.nodeValue.replace(/\S{12,}/g, function (w) {
+        if (!/^[\p{L}\p{N}\p{P}]+$/u.test(w)) return w;
+        changed = true;
+        var ch = Array.from(w);
+        return ch.map(function (c, i) { return i >= 3 && i <= ch.length - 3 ? '­' + c : c; }).join('');
+      });
+    }
+    return changed ? box.innerHTML : '';
+  }
+  function fitPost(a) {
+    // Capped so a short post reads as a message, not a shout: about 46px
+    // on wide screens, less on phones.
+    var lo = 14, hi = Math.min(46, Math.max(28, a.width * 0.1));
+    for (var i = 0; i < 9; i++) {
+      var mid = (lo + hi) / 2;
+      bubbleEl.style.fontSize = mid + 'px';
+      var fits = convoEl.scrollHeight <= a.height && postText.scrollWidth <= postText.clientWidth + 1;
+      if (fits) lo = mid; else hi = mid;
+    }
+    bubbleEl.style.fontSize = Math.floor(lo) + 'px';
+    return { size: Math.floor(lo), overflow: postText.scrollWidth > postText.clientWidth + 1 };
+  }
+  function layoutMastodon(show) {
+    if (!mastoLayer || !convoEl.classList.contains('is-loaded')) return;
+    var a = openArea(postImg ? 620 : 900);
+    place(convoEl, a);
+    bubbleEl.style.width = postImg ? '100%' : '';
+    if (postImg) {
+      var imgH = Math.min(a.height * 0.55, a.width / postRatio);
+      postImg.style.height = Math.round(imgH) + 'px';
+    }
+    postText.classList.remove('is-long');
+    postText.innerHTML = postHtml;
+    var whole = fitPost(a);
+    // Break the long word with a hyphen instead if keeping it whole costs
+    // a lot of size (or doesn't even fit).
+    if (postHtmlHyph) {
+      postText.innerHTML = postHtmlHyph;
+      var broken = fitPost(a);
+      if (!(whole.overflow || broken.size > whole.size * 1.2)) {
+        postText.innerHTML = postHtml;
+        whole = fitPost(a);
+      }
+    }
+    if (whole.overflow && !postHtmlHyph) postText.classList.add('is-long');
+    // Line the logo (and the tail's point) up with the start of the text.
+    var inset = parseFloat(getComputedStyle(bubbleEl).paddingLeft);
+    convoEl.style.setProperty('--meta-x', Math.round(inset) + 'px');
+    bubbleEl.style.setProperty('--tail-x', Math.round(inset + 21) + 'px');
+    if (show) typeOut();
+  }
+  // Type the post in, as if it's being written. The text is already laid
+  // out at full size (every letter is in place, just hidden), so nothing
+  // shifts while it types. A relaxed pace (about 40ms a letter), capped
+  // at about 2.6s so long posts don't drag.
+  var typeToken = 0;
+  function typeOut() {
+    var token = ++typeToken;
+    if (reduceMotion) return;
+    var chars = [];
+    var walker = document.createTreeWalker(postText, NodeFilter.SHOW_TEXT);
+    var nodes = [], node;
+    while ((node = walker.nextNode())) nodes.push(node);
+    nodes.forEach(function (n) {
+      var frag = document.createDocumentFragment();
+      Array.from(n.nodeValue).forEach(function (c) {
+        var span = document.createElement('span');
+        span.className = 'out-ch';
+        span.textContent = c;
+        frag.appendChild(span);
+        chars.push(span);
+      });
+      n.parentNode.replaceChild(frag, n);
+    });
+    if (!chars.length) return;
+    var caret = document.createElement('span');
+    caret.className = 'out-caret';
+    caret.setAttribute('aria-hidden', 'true');
+    var total = Math.min(2600, chars.length * 40), shown = 0, start = 0;
+    function frame(t) {
+      if (token !== typeToken) return;
+      if (!start) start = t + 300; // let the bubble fade in first
+      var n = t < start ? 0 : Math.min(chars.length, Math.ceil((t - start) / total * chars.length));
+      for (; shown < n; shown++) chars[shown].classList.remove('out-ch');
+      if (shown < chars.length) {
+        chars[shown].parentNode.insertBefore(caret, chars[shown]);
+        requestAnimationFrame(frame);
+      } else {
+        chars[chars.length - 1].parentNode.insertBefore(caret, chars[chars.length - 1].nextSibling);
+        setTimeout(function () { if (token === typeToken && caret.parentNode) caret.parentNode.removeChild(caret); }, 900);
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  if (mastoLayer) mastoLayer.dataset.tone = 'dark';
+  fetch('https://mastodon.social/api/v1/accounts/110180914791282620/statuses?exclude_replies=true&exclude_reblogs=true&limit=5')
+    .then(function (res) { return res.json(); })
+    .then(function (posts) {
+      var post = (posts || []).filter(function (p) { return p.content || (p.media_attachments || []).length; })[0];
+      if (!post) throw new Error('no posts');
+      var acct = post.account || {};
+      document.getElementById('out-post-meta').href = post.url;
+      document.getElementById('out-post-name').textContent = acct.display_name || acct.username || 'Justin Pocta';
+      document.getElementById('out-post-handle').textContent = '@' + (acct.username || 'justinpocta') + '@mastodon.social';
+      document.getElementById('out-post-date').textContent =
+        new Date(post.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      var media = (post.media_attachments || []).filter(function (m) { return m.preview_url || m.url; })[0];
+      if (media) {
+        var meta = media.meta && (media.meta.original || media.meta.small);
+        postRatio = meta && meta.width && meta.height ? meta.width / meta.height : 1;
+        postImg = document.createElement('img');
+        postImg.className = 'out-post-media';
+        postImg.alt = media.description || '';
+        postImg.src = media.type === 'image' ? media.url : media.preview_url;
+        bubbleEl.insertBefore(postImg, postText);
+      }
+      postHtml = post.content || '';
+      postHtmlHyph = hyphenate(postHtml);
+      convoEl.classList.add('is-loaded');
+      layoutMastodon(active === 'mastodon');
+      convoEl.classList.add('is-ready');
+    })
+    .catch(function () {
+      postHtml = "Couldn't load posts right now.";
+      convoEl.classList.add('is-loaded', 'is-ready');
+      layoutMastodon();
+    });
+
+  // Restart a CSS entrance animation on an element's children.
+  function replay(el) {
+    if (reduceMotion) return;
+    el.classList.remove('is-playing');
+    void el.offsetWidth;
+    el.classList.add('is-playing');
+  }
+
+  // ---- Duolingo: the French phrase (from _data/french.yml) ----
+  var duoEl = document.getElementById('out-duo');
+  var duoFr = document.getElementById('out-duo-fr');
+  var PHRASE = data.duolingo && data.duolingo.phrase;
+  if (duoEl && PHRASE && PHRASE.fr) {
+    duoFr.textContent = PHRASE.fr;
+  }
+  // Biggest phrase that fits with its translation and the pill.
+  function layoutDuolingo() {
+    if (!duoEl) return;
+    var a = openArea(1000);
+    place(duoEl, a);
+    var lo = 24, hi = Math.min(96, Math.max(40, a.width * 0.12));
+    for (var i = 0; i < 9; i++) {
+      var mid = (lo + hi) / 2;
+      duoFr.style.fontSize = mid + 'px';
+      if (duoEl.scrollHeight <= a.height && duoFr.scrollWidth <= duoFr.clientWidth + 1) lo = mid; else hi = mid;
+    }
+    duoFr.style.fontSize = Math.floor(lo) + 'px';
+  }
+
+  // ---- GitHub: commits per day since June ----
+  // The graph starts in June 2026; the nightly data file covers a full
+  // year, so older days are just left out here.
+  var GH_SINCE = '2026-06-01';
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var graphEl = document.getElementById('out-graph');
+  var ghEl = document.getElementById('out-gh');
+  var GH = data.github && data.github.end ? data.github : null;
+  var ghDays = [];
+  if (GH) {
+    var counts = GH.days || {};
+    // Start the first column on the Sunday on or before GH_SINCE.
+    var since = new Date(GH_SINCE + 'T12:00:00Z');
+    var d0 = new Date(since.getTime() - since.getUTCDay() * 864e5), d1 = new Date(GH.end + 'T12:00:00Z');
+    var best = { n: 0 }; // busiest day, for the green scale
+    for (var d = d0; d <= d1; d = new Date(d.getTime() + 864e5)) {
+      var iso = d.toISOString().slice(0, 10), before = iso < GH_SINCE, n = before ? 0 : (counts[iso] || 0);
+      ghDays.push({ iso: iso, n: n, before: before, month: d.getUTCMonth(), day: d.getUTCDate() });
+      if (before) continue;
+      if (n > best.n) best = { n: n, label: MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate() };
+    }
+    var maxCount = Math.max(1, best.n);
+    // Square-root scale, so one huge day doesn't make every other day the
+    // faintest green.
+    ghDays.forEach(function (g) { g.level = g.n ? Math.min(4, Math.ceil(Math.sqrt(g.n / maxCount) * 4)) : 0; });
+  }
+  var ghBands = 0;
+  // Fold the year into 1 or more stacked bands of weeks, whichever count
+  // gives the biggest squares in the open area (phones get several short
+  // bands, wide screens one or two long ones).
+  function layoutGithub(show, again) {
+    if (!graphEl || !ghDays.length) return;
+    var area = openArea(1200), weeks = Math.ceil(ghDays.length / 7);
+    place(ghEl, area);
+    // The graph gets what the stats pill leaves.
+    var ghPill = ghEl.querySelector('.out-gh-pill'), pillH = ghPill.offsetHeight;
+    var rest = pillH + 22;
+    var a = { width: area.width, height: Math.max(80, area.height - rest) };
+    var best = { bands: 1, pitch: 0 };
+    for (var b = 1; b <= 8; b++) {
+      var wpb = Math.ceil(weeks / b);
+      var pitch = Math.min(a.width / wpb, a.height / (b * 7 + b * 0.9 + (b - 1) * 0.9));
+      if (pitch > best.pitch) best = { bands: b, pitch: pitch };
+    }
+    var pitch = Math.floor(best.pitch), perBand = Math.ceil(weeks / best.bands);
+    if (best.bands !== ghBands) {
+      ghBands = best.bands;
+      var html = '';
+      for (var bi = 0; bi < ghBands; bi++) {
+        var first = bi * perBand * 7, last = Math.min(ghDays.length, first + perBand * 7);
+        var months = '', cells = '';
+        for (var i = first; i < last; i++) {
+          var g = ghDays[i], col = Math.floor((i - first) / 7);
+          // Month label over the first week of each month.
+          // (The band's first week gets one too, unless a new month starts
+          // right after it, which would make the two labels overlap.)
+          if ((i - first) % 7 === 0 && (g.day <= 7 || (col === 0 && g.day <= 24))) {
+            months += '<span style="left:calc(' + col + ' * var(--p))">' + MONTHS[g.month] + '</span>';
+          }
+          var label = (g.n || 'No') + ' commit' + (g.n === 1 ? '' : 's') + ' on ' + MONTHS[g.month] + ' ' + g.day;
+          cells += '<span class="out-cell' + (i === ghDays.length - 1 ? ' is-today' : '') + (g.before ? ' is-before' : '') + '" data-l="' + g.level
+            + '" title="' + label + '" style="animation-delay:' + Math.round(i / ghDays.length * 900) + 'ms"></span>';
+        }
+        html += '<div class="out-band"><div class="out-band-months">' + months + '</div>'
+          + '<div class="out-band-days">' + cells + '</div></div>';
+      }
+      graphEl.innerHTML = html;
+    }
+    graphEl.style.setProperty('--p', pitch + 'px');
+    graphEl.style.gap = Math.round(pitch * 0.9) + 'px';
+    graphEl.style.fontSize = Math.max(10, Math.min(14, pitch * 0.55)) + 'px';
+    Array.prototype.forEach.call(graphEl.querySelectorAll('.out-band-months'), function (m) {
+      m.style.height = Math.round(pitch * 0.9) + 'px';
+    });
+    Array.prototype.forEach.call(graphEl.querySelectorAll('.out-band-days'), function (g) {
+      g.style.gridTemplateRows = 'repeat(7, ' + pitch + 'px)';
+      g.style.gridAutoColumns = pitch + 'px';
+    });
+    var w = perBand * pitch, h = best.bands * (7.9 * pitch) + (best.bands - 1) * Math.round(pitch * 0.9);
+    graphEl.style.width = Math.round(w) + 'px';
+    graphEl.style.height = Math.round(h) + 'px';
+    // Pill as wide as the squares (each square has a small margin in its
+    // cell, so trim that off both ends). If that rewraps the pill to a new
+    // height, lay out once more with the new height.
+    ghPill.style.width = Math.round(w - pitch * 0.18) + 'px';
+    if (!again && ghPill.offsetHeight !== pillH) { layoutGithub(show, true); return; }
+    if (show) replay(graphEl);
+  }
+  if (graphEl && !ghDays.length) graphEl.textContent = '';
+  if (document.getElementById('out-duolingo')) document.getElementById('out-duolingo').dataset.tone = 'dark';
+  if (document.getElementById('out-github')) document.getElementById('out-github').dataset.tone = 'dark';
 
   // ---- photos (Flickr public photos, same source as the Hi page) ----
   var photosLayer = document.getElementById('out-photos');
@@ -918,14 +2004,20 @@ body.page-loaded .out-dock { opacity: 1; }
         var sizes = [['z', p.url_z, p.width_z], ['c', p.url_c, p.width_c], ['l', p.url_l, p.width_l]]
           .filter(function (x) { return x[1]; });
         if (!sizes.length) return;
-        // Not links on purpose: easy to tap by accident while scrolling.
+        // Not links on purpose (easy to tap by accident while scrolling);
+        // a tap opens the photo up in place instead. See togglePhoto().
         var a = document.createElement('div');
         a.className = 'out-photo';
+        var shape = photoShape(p);
+        if (shape) a.classList.add('out-photo--' + shape);
+        a.tabIndex = 0;
+        a.setAttribute('role', 'button');
+        a.setAttribute('aria-expanded', 'false');
         var img = document.createElement('img');
         img.alt = p.title || 'Photo';
         img.loading = i < 12 ? 'eager' : 'lazy';
         img.decoding = 'async';
-        img.sizes = '(max-width: 767px) 50vw, (max-width: 1199px) 34vw, (max-width: 1699px) 25vw, 20vw';
+        img.sizes = shape === 'wide' || shape === 'big' ? GRID_SIZES_2X : GRID_SIZES;
         img.srcset = sizes.map(function (x) { return x[1] + ' ' + x[2] + 'w'; }).join(', ');
         img.src = sizes[0][1];
         img.addEventListener('load', function () { img.classList.add('loaded'); });
@@ -945,28 +2037,162 @@ body.page-loaded .out-dock { opacity: 1; }
     document.body.appendChild(sc);
   }
 
-  // Testing: grid size picker in the photos footer. "Auto" uses the
-  // responsive column counts in the CSS; a number forces that many across.
-  // Remembered per device so it survives reloads.
-  var sizeBtns = document.querySelectorAll('.out-photo-sizes [data-cols]');
-  function setGridCols(cols) {
-    photoGrid.style.gridTemplateColumns = cols === 'auto' ? '' : 'repeat(' + cols + ', 1fr)';
-    Array.prototype.forEach.call(sizeBtns, function (b) {
-      b.setAttribute('aria-pressed', b.dataset.cols === cols ? 'true' : 'false');
-    });
-    try { localStorage.setItem('hi2-photo-cols', cols); } catch (e) {}
+  // ---- photos: tap one to open it across the full width ----
+  var GRID_SIZES = '(max-width: 1199px) 34vw, (max-width: 1699px) 25vw, 20vw';
+  var GRID_SIZES_2X = '(max-width: 1199px) 67vw, (max-width: 1699px) 50vw, 40vw';
+  // About a third of the photos get a bigger tile, shaped like the photo.
+  // Based on the photo's id rather than Math.random(), so the layout is
+  // the same on every visit.
+  function photoShape(p) {
+    var h = 0, id = String(p.id || '');
+    for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 9973;
+    var pick = h % 100;
+    if (pick >= 34) return '';
+    if (pick < 12) return 'big';
+    var w = Number(p.width_z), ht = Number(p.height_z), r = w && ht ? w / ht : 1;
+    if (r > 1.15) return 'wide';
+    if (r < 0.87) return 'tall';
+    return 'big';
   }
-  Array.prototype.forEach.call(sizeBtns, function (b) {
-    b.addEventListener('click', function () { setGridCols(b.dataset.cols); });
+  var openPhoto = null;
+  // Open a photo as big as fits in its own shape: try every width from 2
+  // columns up to the full row, with the height snapped to the grid's
+  // quarter rows (or whole rows when photos sit beside it, so there are no
+  // holes), and keep it shorter than the screen below the masthead. Pick
+  // the biggest size that crops the photo by 12% or less, otherwise the
+  // one that crops least. If that would still crop a lot (tall photos on
+  // wide screens, where rows are big), allow up to 1.5x the screen height
+  // instead and let the visitor scroll the rest into view.
+  function gridCols() {
+    return getComputedStyle(photoGrid).gridTemplateColumns.split(' ').length;
+  }
+  function bestPhotoSize(ratio, cols, colW, maxH) {
+    var unit = colW / 4, best = null;
+    for (var span = Math.min(2, cols); span <= cols; span++) {
+      var w = span * colW;
+      var step = span === cols ? 1 : 4; // quarter rows only when nothing sits beside it
+      var rows = Math.max(step, Math.round(w / ratio / unit / step) * step);
+      while (rows * unit > maxH && rows > step) rows -= step;
+      var tileRatio = w / (rows * unit);
+      var c = {
+        span: span, rows: rows, area: w * rows * unit,
+        crop: 1 - Math.min(tileRatio, ratio) / Math.max(tileRatio, ratio),
+      };
+      var ok = c.crop <= 0.12, bestOk = best && best.crop <= 0.12;
+      if (!best || (ok && (!bestOk || c.area > best.area)) ||
+          (!ok && !bestOk && c.crop < best.crop)) best = c;
+    }
+    return best;
+  }
+  function sizeOpenPhoto() {
+    if (!openPhoto) return;
+    var img = openPhoto.querySelector('img');
+    var ratio = img.naturalWidth ? img.naturalWidth / img.naturalHeight : 1.5;
+    var cols = gridCols(), colW = photoGrid.clientWidth / cols;
+    var maxH = stage.clientHeight - mastBottom() - 40;
+    var best = bestPhotoSize(ratio, cols, colW, maxH);
+    if (best.crop > 0.12) {
+      var tall = bestPhotoSize(ratio, cols, colW, maxH * 1.5);
+      if (tall.crop < best.crop) best = tall;
+    }
+    // Pinned where it was tapped: same row, same left edge, growing right
+    // and down (or leftward when it would run off the right side). Pinned
+    // items are placed first and the rest flow around it, so the tapped
+    // photo itself never moves.
+    var col = Math.min(Number(openPhoto.dataset.pinCol) || 0, cols - best.span);
+    var row = Number(openPhoto.dataset.pinRow) || 0;
+    openPhoto.style.gridColumn = (col + 1) + ' / span ' + best.span;
+    openPhoto.style.gridRow = (row + 1) + ' / span ' + best.rows;
+  }
+  // Remember where a tile sits right now, in grid column / quarter-row
+  // units, snapped to a whole tile row so nothing above it leaves holes.
+  function pinTile(tile) {
+    var cols = gridCols(), colW = photoGrid.clientWidth / cols, unit = colW / 4;
+    tile.dataset.pinCol = Math.round((tile.offsetLeft - photoGrid.offsetLeft) / colW);
+    tile.dataset.pinRow = Math.round((tile.offsetTop - photoGrid.offsetTop) / unit / 4) * 4;
+  }
+  // Scroll only as much as needed to bring an opened photo fully on
+  // screen (between the masthead and the dock); a photo taller than that
+  // lines up just under the masthead.
+  function photoScrollToShow(tile) {
+    var dock = document.getElementById('out-dock').getBoundingClientRect();
+    var top = mastBottom();
+    var y = tile.offsetTop, h = tile.offsetHeight, cur = photosLayer.scrollTop;
+    if (y - cur < top) return y - top;
+    if (y + h - cur > dock.top) return Math.min(y + h - dock.top, y - top);
+    return cur;
+  }
+  // So closing can put the page back exactly where it was: the scroll
+  // position before we moved it, and where we moved it to.
+  var photoScroll = null;
+  function togglePhoto(tile) {
+    var prev = openPhoto;
+    var next = prev === tile ? null : tile;
+    // Where supported, morph the tile between its two sizes.
+    var morph = !reduceMotion && !!document.startViewTransition;
+    function scrollTo(y) {
+      if (morph || reduceMotion) photosLayer.scrollTop = y;
+      else photosLayer.scrollTo({ top: y, behavior: 'smooth' });
+    }
+    function apply() {
+      var before = tile.offsetTop;
+      if (next) pinTile(next); // where it sits now, before anything moves
+      if (prev) {
+        prev.classList.remove('is-open');
+        prev.style.gridColumn = prev.style.gridRow = '';
+        prev.setAttribute('aria-expanded', 'false');
+      }
+      openPhoto = next;
+      if (next) {
+        next.classList.add('is-open');
+        next.setAttribute('aria-expanded', 'true');
+        next.querySelector('img').sizes = '100vw'; // load a sharper size
+        sizeOpenPhoto();
+        var from = photosLayer.scrollTop, to = photoScrollToShow(next);
+        // Where the page can actually go (it can't scroll above the top
+        // or past the bottom), so closing can tell nothing else moved it.
+        to = Math.max(0, Math.min(to, photosLayer.scrollHeight - photosLayer.clientHeight));
+        photoScroll = { from: from, to: to };
+        if (to !== from) scrollTo(to);
+        return;
+      }
+      // Closing. If the tile settled somewhere else in the grid (only after
+      // switching between open photos), keep it at the same spot on screen.
+      var shift = tile.offsetTop - before;
+      var cur = photosLayer.scrollTop;
+      var untouched = photoScroll && Math.abs(cur - photoScroll.to) < 2;
+      var y = untouched ? photoScroll.from + shift : cur + shift;
+      photoScroll = null;
+      if (Math.abs(y - cur) >= 1) scrollTo(y);
+    }
+    if (!morph) { apply(); return; }
+    tile.style.viewTransitionName = 'out-photo-a';
+    if (prev && prev !== tile) prev.style.viewTransitionName = 'out-photo-b';
+    var vt = document.startViewTransition(apply);
+    // A quick second tap skips the running morph; that's fine, just don't
+    // let the skipped transition's promise show up as an error.
+    vt.ready.catch(function () {});
+    vt.finished.finally(function () {
+      tile.style.viewTransitionName = '';
+      if (prev) prev.style.viewTransitionName = '';
+    });
+  }
+  photoGrid.addEventListener('click', function (e) {
+    var t = e.target.closest('.out-photo');
+    if (t) togglePhoto(t);
   });
-  var savedCols = null;
-  try { savedCols = localStorage.getItem('hi2-photo-cols'); } catch (e) {}
-  if (savedCols && /^(auto|[1-6])$/.test(savedCols)) setGridCols(savedCols);
+  photoGrid.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var t = e.target.closest('.out-photo');
+    if (t) { e.preventDefault(); togglePhoto(t); }
+  });
+
 
   // ---- reading view ----
   var bookLayer = document.getElementById('out-book');
   var bookCover = document.getElementById('out-book-cover');
-  // Fit the cover into the open area, same as the route.
+  // No info panel here (the title and author are on the cover), so the
+  // cover is centered in the screen between the masthead and the dock.
   function layoutBook() {
     if (!bookCover) return;
     var img = bookCover.querySelector('img');
@@ -974,35 +2200,104 @@ body.page-loaded .out-dock { opacity: 1; }
     var p = fitPadding();
     var W = stage.clientWidth, H = stage.clientHeight;
     var areaW = W - p.tl[0] - p.br[0], areaH = H - p.tl[1] - p.br[1];
-    var h = Math.min(areaH, 640), w = h * ratio;
+    // 85% of the open height, so there's clear space above the arrows.
+    var h = Math.min(areaH * 0.85, 720), w = h * ratio;
     if (w > areaW) { w = areaW; h = w / ratio; }
+    // Shrink a touch so the tilted corners stay inside the area too.
+    var t = Math.abs(parseFloat(getComputedStyle(bookCover).getPropertyValue('--out-tilt')) || 0) * Math.PI / 180;
+    var k = Math.min(1, areaW / (w * Math.cos(t) + h * Math.sin(t)), areaH / (w * Math.sin(t) + h * Math.cos(t)));
+    w *= k; h *= k;
     bookCover.style.width = Math.round(w) + 'px';
     bookCover.style.height = Math.round(h) + 'px';
     bookCover.style.left = Math.round(p.tl[0] + (areaW - w) / 2) + 'px';
     bookCover.style.top = Math.round(p.tl[1] + (areaH - h) / 2) + 'px';
+    centerGlow(bookLayer, bookCover);
   }
   if (bookCover) {
     var coverImg = bookCover.querySelector('img');
-    if (!coverImg.complete) coverImg.addEventListener('load', layoutBook);
+    var onCover = function () { paintBackdrop(bookLayer, coverImg); if (active === 'book') layoutBook(); };
+    if (coverImg.complete && coverImg.naturalWidth) onCover();
+    else coverImg.addEventListener('load', onCover);
   }
+
+  // Full-screen layers, each with the function that lays it out for the
+  // current screen size (run when the page is shown and on resize).
+  // Called with true when the page is being shown (to replay entrance
+  // animations), false on resize.
+  var LAYERS = {
+    book: layoutBook, music: layoutMusic, weather: layoutWeather, mastodon: layoutMastodon,
+    duolingo: layoutDuolingo, github: layoutGithub,
+  };
 
   // ---- dock: one pill naming the current page ----
   var PAGE_META = {
-    ride: { icon: 'fa-biking', label: 'Ride' },
-    run:  { icon: 'fa-running', label: 'Run' },
-    book: { icon: 'fa-book-open', label: 'Reading' },
-    music: { icon: 'fa-music', label: 'Listening' },
-    photos: { icon: 'fa-images', label: 'Photos' },
+    ride: { icon: 'fas fa-biking', label: 'Ride' },
+    run:  { icon: 'fas fa-running', label: 'Run' },
+    book: { icon: 'fas fa-book-open', label: 'Reading' },
+    music: { icon: 'fas fa-music', label: 'Listening' },
+    photos: { icon: 'fas fa-images', label: 'Photos' },
+    mastodon: { icon: 'fab fa-mastodon', label: 'Mastodon' },
+    github: { icon: 'fab fa-github', label: 'GitHub' },
+    duolingo: { icon: 'out-icon-duo', label: 'Duolingo' },
+    weather: { icon: 'fas fa-cloud-sun', label: 'Weather' },
   };
   var pillChip = document.getElementById('out-pill-chip');
   var pillIcon = document.getElementById('out-pill-icon');
   var pillLabel = document.getElementById('out-pill-label');
   var pageBtns = document.querySelectorAll('[data-page]');
+
+  // Tapping the pill lists every page to jump straight to.
+  var pill = document.getElementById('out-pill');
+  var menu = document.getElementById('out-menu');
+  PAGES.forEach(function (k) {
+    var li = document.createElement('li');
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.go = k;
+    var icon = document.createElement('i');
+    icon.className = PAGE_META[k].icon;
+    icon.setAttribute('aria-hidden', 'true');
+    b.appendChild(icon);
+    b.appendChild(document.createTextNode(PAGE_META[k].label));
+    b.addEventListener('click', function () { closeMenu(true); select(k, true); });
+    li.appendChild(b);
+    menu.appendChild(li);
+  });
+  function menuOpen() { return menu.classList.contains('is-open'); }
+  function openMenu(fromKeyboard) {
+    menu.classList.add('is-open');
+    pill.setAttribute('aria-expanded', 'true');
+    if (fromKeyboard) (menu.querySelector('[aria-current]') || menu.querySelector('button')).focus();
+  }
+  function closeMenu(refocus) {
+    if (!menuOpen()) return;
+    menu.classList.remove('is-open');
+    pill.setAttribute('aria-expanded', 'false');
+    if (refocus) pill.focus();
+  }
+  // detail is 0 when the click came from Enter/Space rather than a pointer.
+  pill.addEventListener('click', function (e) { menuOpen() ? closeMenu(false) : openMenu(e.detail === 0); });
+  document.addEventListener('click', function (e) {
+    if (menuOpen() && !e.target.closest('.out-pillwrap')) closeMenu(false);
+  });
+  menu.addEventListener('keydown', function (e) {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    var items = Array.prototype.slice.call(menu.querySelectorAll('button'));
+    var i = items.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1);
+    items[(i + items.length) % items.length].focus();
+  });
+  if (PAGES.length < 2) pill.disabled = true;
+
   function updateDock(key, animate) {
     var meta = PAGE_META[key];
-    pillIcon.className = 'fas ' + meta.icon;
+    pillIcon.className = meta.icon;
     pillLabel.textContent = meta.label;
     if (animate) popIn(pillChip);
+    Array.prototype.forEach.call(menu.querySelectorAll('button'), function (b) {
+      if (b.dataset.go === key) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
     // Arrows say where they go, for screen readers and hover.
     var i = PAGES.indexOf(key);
     Array.prototype.forEach.call(pageBtns, function (b) {
@@ -1027,6 +2322,9 @@ body.page-loaded .out-dock { opacity: 1; }
 
   function select(key, animate) {
     if (PAGES.indexOf(key) === -1 || key === active) return;
+    // Moving on to another page (arrows, keys, the page menu) closes the
+    // welcome bubble, same as its X. The first page shown doesn't.
+    if (animate && closeWelcome) closeWelcome();
     var isRoute = !!routes[key];
     active = key;
     userMoved = false;
@@ -1037,28 +2335,22 @@ body.page-loaded .out-dock { opacity: 1; }
 
     updateDock(key, animate);
 
-    if (animate && !reduceMotion) {
-      body.classList.add('is-swapping');
-      setTimeout(function () { fillPanel(key); body.classList.remove('is-swapping'); }, 180);
-    } else {
-      fillPanel(key);
-    }
+    // The bubble leaves with the old page and comes back once the new
+    // route has drawn in (see arrive()).
+    showBubble(false);
+    fillPanel(key);
 
-    if (bookLayer) {
-      if (key === 'book') layoutBook();
-      bookLayer.classList.toggle('is-active', key === 'book');
-      bookLayer.setAttribute('aria-hidden', key === 'book' ? 'false' : 'true');
-    }
-
-    if (musicLayer) {
-      if (key === 'music') layoutMusic();
-      musicLayer.classList.toggle('is-active', key === 'music');
-      musicLayer.setAttribute('aria-hidden', key === 'music' ? 'false' : 'true');
-    }
+    Object.keys(LAYERS).forEach(function (k) {
+      var layer = document.getElementById('out-' + k);
+      if (!layer) return;
+      if (k === key) LAYERS[k](true);
+      layer.classList.toggle('is-active', k === key);
+      layer.setAttribute('aria-hidden', k === key ? 'false' : 'true');
+    });
     if (key === 'photos') loadPhotos();
     photosLayer.classList.toggle('is-active', key === 'photos');
     photosLayer.setAttribute('aria-hidden', key === 'photos' ? 'false' : 'true');
-    document.body.classList.toggle('out-onphoto', key === 'photos');
+    setNavTone(key);
 
     var token = ++flyToken; // also cancels a pending route arrival
     if (!isRoute) return;
@@ -1071,6 +2363,8 @@ body.page-loaded .out-dock { opacity: 1; }
       r.group.addTo(map);
       shownRoute = key;
       drawIn(r);
+      // Pop the bubble in as the line reaches the end.
+      setTimeout(function () { if (active === key) showBubble(true); }, reduceMotion ? 0 : 1150);
     }
     // Coming back to the route that's already drawn (e.g. from the book):
     // snap it into place under the fading layer and redraw it.
@@ -1099,7 +2393,9 @@ body.page-loaded .out-dock { opacity: 1; }
   // Left/right arrow keys do the same, unless focus is somewhere that
   // uses them itself (the map pans with arrow keys when it's focused).
   document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { closeMenu(true); return; }
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    closeMenu(false);
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     var t = e.target;
     if (t.closest && (t.closest('.leaflet-container') || t.closest('input, textarea, select, [contenteditable]'))) return;
@@ -1124,22 +2420,87 @@ body.page-loaded .out-dock { opacity: 1; }
       syncMastHeight();
       map.invalidateSize();
       if (routes[active] && !userMoved) fit(active, false);
-      if (active === 'book') layoutBook();
-      if (active === 'music') layoutMusic();
+      positionBubble();
+      if (LAYERS[active]) LAYERS[active](false);
+      sizeOpenPhoto();
     }, 120);
   });
 
   window.addEventListener('hashchange', function () {
     var k = location.hash.slice(1);
+    k = HASH_ALIAS[k] || k;
     if (PAGES.indexOf(k) !== -1) select(k, true);
   });
 
-  // Start on the page in the hash (#ride, #run, #book) if given, otherwise
+  // ---- welcome bubble ----
+  // Points at the current nav link ("Fun") when the nav is showing, or the
+  // menu button when it's folded away on phones.
+  var welcome = document.getElementById('out-welcome');
+  var welcomeClosed = false;
+  var closeWelcome = null; // set below while the bubble is up
+  try { welcomeClosed = localStorage.getItem('hi2-welcome-closed') === '1'; } catch (e) {}
+  function welcomeTarget() {
+    var link = document.querySelector('.masthead .visible-links a[aria-current="page"]');
+    if (link && link.offsetWidth) return link;
+    var toggle = document.querySelector('.masthead .greedy-nav__toggle');
+    return toggle && toggle.offsetWidth ? toggle : null;
+  }
+  function placeWelcome() {
+    if (!welcome || welcomeClosed) return;
+    var target = welcomeTarget();
+    if (!target) return;
+    var t = target.getBoundingClientRect(), W = window.innerWidth;
+    // The masthead slides in on page load; measure from where it ends up
+    // (offsetTop ignores the slide), not where it is mid-animation.
+    var slide = masthead ? masthead.getBoundingClientRect().top - masthead.offsetTop : 0;
+    var cx = t.left + t.width / 2, under = t.bottom - slide, top = under + 14, left;
+    if (W < 768) {
+      // Phones: full width with even margins, below the logo; the short
+      // tail points up toward the menu button (with a small gap).
+      welcome.style.width = (W - 24) + 'px';
+      left = 12;
+      var logo = document.querySelector('.masthead .site-title');
+      if (logo) top = Math.max(top, logo.getBoundingClientRect().bottom - slide + 10);
+    } else {
+      welcome.style.width = '';
+      left = Math.max(12, Math.min(W - 12 - welcome.offsetWidth, cx - welcome.offsetWidth + 36)); // tail near the right end
+    }
+    welcome.style.left = Math.round(left) + 'px';
+    welcome.style.top = Math.round(top) + 'px';
+    welcome.style.setProperty('--tail-x', Math.round(cx - left) + 'px');
+    welcome.style.transformOrigin = Math.round(cx - left) + 'px 0';
+  }
+  if (welcome) {
+    document.body.appendChild(welcome); // above the masthead, whatever wraps this page
+    if (welcomeClosed) welcome.remove();
+    else {
+      closeWelcome = function () {
+        if (welcomeClosed) return;
+        welcomeClosed = true;
+        welcome.classList.remove('is-shown');
+        try { localStorage.setItem('hi2-welcome-closed', '1'); } catch (e) {}
+        setTimeout(function () { welcome.remove(); }, 400);
+      };
+      document.getElementById('out-welcome-x').addEventListener('click', closeWelcome);
+      // Opening the nav menu (phones) counts as closing it: no point showing
+      // both, and they've found their way around.
+      var navToggle = document.querySelector('.masthead .greedy-nav__toggle');
+      if (navToggle) navToggle.addEventListener('click', closeWelcome);
+      // After the page has faded in (and the masthead slid into place).
+      setTimeout(function () { placeWelcome(); welcome.classList.add('is-shown'); }, 900);
+      window.addEventListener('resize', placeWelcome);
+    }
+  }
+
+  // Start on the page in the hash (#ride, #run, #book...) if given, otherwise
   // the more recent of the ride and run.
   var latestRoute = Object.keys(routes).sort(function (a, b) {
     return (data[b].start_date || '').localeCompare(data[a].start_date || '');
   })[0];
+  // #media was briefly a combined page; send it to Reading.
+  var HASH_ALIAS = { media: 'book' };
   var fromHash = location.hash.slice(1);
+  fromHash = HASH_ALIAS[fromHash] || fromHash;
   var initial = PAGES.indexOf(fromHash) !== -1 ? fromHash : (latestRoute || PAGES[0]);
   // The map always needs a view, even when starting on a non-map page.
   if (latestRoute && !routes[initial]) fit(latestRoute, false);

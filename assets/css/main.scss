@@ -442,6 +442,43 @@ body.bg-dark .masthead__menu-item a:hover {
 .masthead__menu-item a:hover {
     color: #333 !important;
 }
+/* Current section in the main nav (aria-current is set in
+   _includes/masthead.html from the match lists in _data/navigation.yml):
+   keep the theme's hover underline showing, and darken the text. The bar
+   uses currentColor so it follows the link color on dark or tinted
+   pages too. */
+.greedy-nav .visible-links a:before {
+    background: currentColor;
+}
+.greedy-nav .visible-links a[aria-current="page"]:before {
+    transform: scaleX(1);
+}
+.masthead__menu-item a[aria-current="page"] {
+    color: #333 !important;
+}
+body.bg-dark .masthead__menu-item a[aria-current="page"] {
+    color: #fff !important;
+}
+/* Burger menu on phones: no underline there, so bold the current one. */
+.greedy-nav .hidden-links a[aria-current="page"] {
+    font-weight: 600 !important;
+}
+/* Phones: the menu spans the nav's full width (same margin left and right
+   as the masthead), with bigger, easier-to-tap links (the nav links are
+   otherwise 0.8em, which is tiny in the dropdown). */
+@media (max-width: 767px) {
+    .greedy-nav .hidden-links {
+        left: 0;
+        right: 0;
+        padding: 6px;
+        border-radius: 12px;
+    }
+    .greedy-nav .hidden-links .masthead__menu-item a {
+        font-size: 1.05em !important;
+        padding: 16px 24px;
+        border-radius: 8px;
+    }
+}
 .rinse-repeat-link {
     text-decoration: none;
     font-weight: 500;

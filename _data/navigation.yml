@@ -1,9 +1,16 @@
 main:
+  # match: page URLs (no trailing slash or .html) that count as being
+  # "in" this section, so its nav link gets the active underline (see
+  # _includes/masthead.html). Add new project pages to Work's list.
   - title: "Work"
     url: /
+    match: [/, /highlight-recruiting, /opengov, /smartling-jobs, /smartling-workflows, /smartling-transcreation, /highlight-community, /zipments, /homeward]
   - title: "Info"
     url: /info
+    match: [/info]
   - title: "Résumé"
     url: /resume
+    match: [/resume]
   - title: "Fun"
     url: https://hi.justinpocta.com
+    match: [/hi, /hi2]
