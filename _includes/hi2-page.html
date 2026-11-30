@@ -461,9 +461,8 @@ body.page--outside .masthead { z-index: 1100; }
 }
 .out-gh p { margin: 0; }
 /* One pill below the graph, split into segments by divider lines:
-   GitHub @handle, then one stat per segment, spread evenly across the
-   graph's width. On phones: the handle on top, then "Member since" and
-   the commit count side by side. */
+   GitHub @handle, then one stat per segment, sized to its content and
+   centered. If that doesn't fit, it stacks (see is-stacked). */
 .out-gh-pill {
   display: flex; align-items: stretch;
   box-sizing: border-box;
@@ -495,19 +494,22 @@ body.page--outside .masthead { z-index: 1100; }
 .out-gh-who i { font-size: 1.2em; }
 .out-gh-who span { opacity: 0.7; }
 .out-gh-who:hover span { opacity: 1; text-decoration: underline; text-underline-offset: 3px; }
-@media (max-width: 767px) {
-  .out-gh-pill {
-    /* minmax(0, 1fr): halves never grow past the pill; if a stat is
-       too long for its half, it wraps to a second line inside it. */
-    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    padding: 0; border-radius: 20px;
-    font-size: 0.95rem;
-  }
-  .out-gh-seg { padding: 11px 8px; white-space: normal; text-align: center; }
-  .out-gh-seg + .out-gh-seg { border-left: 0; }
-  .out-gh-who { grid-column: 1 / -1; border-bottom: 1px solid rgba(255, 255, 255, 0.2); }
-  .out-gh-pill > .out-gh-seg:nth-child(3) { border-left: 1px solid rgba(255, 255, 255, 0.2); }
+/* Stacked: the handle on top, the two stats side by side below. Used
+   whenever one row doesn't fit the graph's width (phones, and tablets
+   where the graph folds into narrower bands); layoutGithub() decides. */
+.out-gh-pill.is-stacked {
+  /* minmax(0, 1fr): halves never grow past the pill; if a stat is
+     too long for its half, it wraps to a second line inside it. */
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  padding: 0; border-radius: 20px;
+  font-size: 0.95rem;
 }
+.out-gh-pill.is-stacked .out-gh-seg { padding: 11px 8px; white-space: normal; text-align: center; }
+/* If one stat wraps to two lines, keep the other centered beside it. */
+.out-gh-pill.is-stacked .out-gh-seg:not(.out-gh-who) { align-content: center; }
+.out-gh-pill.is-stacked .out-gh-seg + .out-gh-seg { border-left: 0; }
+.out-gh-pill.is-stacked .out-gh-who { grid-column: 1 / -1; border-bottom: 1px solid rgba(255, 255, 255, 0.2); }
+.out-gh-pill.is-stacked > .out-gh-seg:nth-child(3) { border-left: 1px solid rgba(255, 255, 255, 0.2); }
 .out-graph { position: relative; display: flex; flex-direction: column; flex: 0 0 auto; }
 .out-band-months { position: relative; color: #7d8590; }
 .out-band-months span { position: absolute; bottom: 0.25em; white-space: nowrap; line-height: 1; }
@@ -1129,8 +1131,8 @@ body.page-loaded .out-dock { opacity: 1; }
       <div class="out-graph" id="out-graph" role="img" aria-label="Commits per day since June"></div>
       <div class="out-gh-pill">
         <a class="out-gh-seg out-gh-who" href="https://github.com/{{ site.data.github.user | default: 'justinpocta' }}" target="_blank" rel="noopener"><i class="fab fa-github" aria-hidden="true"></i><strong>GitHub</strong><span>@{{ site.data.github.user | default: 'justinpocta' }}</span></a>
-        {% if site.data.github.member_since %}<span class="out-gh-seg">Member since <b>{{ site.data.github.member_since }}</b></span>{% endif %}
-        {% if site.data.github.total_this_year %}<span class="out-gh-seg"><b>{{ site.data.github.total_this_year }}</b> commits YTD</span>{% endif %}
+        {% if site.data.github.member_since %}<span class="out-gh-seg">Tinkering since <b>{{ site.data.github.member_since }}</b></span>{% endif %}
+        {% if site.data.github.total_this_year %}<span class="out-gh-seg"><b>{{ site.data.github.total_this_year }}</b> Commits YTD</span>{% endif %}
       </div>
     </div>
   </div>
@@ -1971,10 +1973,18 @@ body.page-loaded .out-dock { opacity: 1; }
     var w = perBand * pitch, h = best.bands * (7.9 * pitch) + (best.bands - 1) * Math.round(pitch * 0.9);
     graphEl.style.width = Math.round(w) + 'px';
     graphEl.style.height = Math.round(h) + 'px';
-    // Pill as wide as the squares (each square has a small margin in its
-    // cell, so trim that off both ends). If that rewraps the pill to a new
-    // height, lay out once more with the new height.
-    ghPill.style.width = Math.round(w - pitch * 0.18) + 'px';
+    // One row, sized to its content and centered, if it fits the graph's
+    // width with room to spare (the last stat otherwise runs into the
+    // pill's rounded end). Otherwise stacked, as wide as the squares (each
+    // square has a small margin in its cell, so trim that off both ends).
+    // If that changes the pill's height, lay out once more with the new
+    // height.
+    var pillW = Math.round(w - pitch * 0.18);
+    ghPill.classList.remove('is-stacked');
+    ghPill.style.width = 'max-content';
+    var oneRow = ghPill.offsetWidth + 40 <= pillW;
+    ghPill.classList.toggle('is-stacked', !oneRow);
+    ghPill.style.width = oneRow ? '' : pillW + 'px';
     if (!again && ghPill.offsetHeight !== pillH) { layoutGithub(show, true); return; }
     if (show) replay(graphEl);
   }
