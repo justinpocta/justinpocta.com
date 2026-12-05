@@ -1002,6 +1002,66 @@ body.layout--front .container.scroll-test .hero-tile--intro:not(.is-active) {
 body.layout--front .container.scroll-test .hero-tile--intro {
     transition: opacity 0.3s ease, height 0.3s ease;
 }
+
+/* -- Phones (768px and narrower): the cards become a looping stack you
+   swipe through, like the old Fun page. The script in anim-01.html adds
+   .is-stack to the wrapper and gives each card its place: .is-active on
+   top, .stack-1 and .stack-2 peeking out behind it, the rest hidden. The
+   swipe and fly-off are inline styles set by that script. -- */
+body.layout--front .tile-scroll-wrapper.is-stack .container.scroll-test {
+    display: block;
+    height: var(--stage-h);
+    padding: 0;
+    /* Clip cards flying off the sides (no sideways page scroll), but let
+       shadows spill out above and below. */
+    overflow-x: clip;
+    overflow-y: visible;
+    scroll-snap-type: none;
+    cursor: auto;
+    /* Sideways swipes come to the script; up/down still scrolls the page. */
+    touch-action: pan-y;
+}
+body.layout--front .tile-scroll-wrapper.is-stack .container.scroll-test .hero-tile {
+    position: absolute;
+    top: var(--nav-gap);
+    left: calc(50% - var(--card-w) / 2);
+    width: var(--card-w);
+    height: var(--tile-h);
+    filter: none;
+    opacity: 1;
+    transform-origin: 50% 50%;
+    transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s ease, box-shadow 0.35s ease;
+}
+body.layout--front .tile-scroll-wrapper.is-stack .container.scroll-test .hero-tile.is-active {
+    z-index: 4;
+    transform: none;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.22), 0 4px 14px rgba(0, 0, 0, 0.12);
+}
+body.layout--front .tile-scroll-wrapper.is-stack .container.scroll-test .hero-tile.stack-1 {
+    z-index: 3;
+    transform: rotate(3deg) translate(10px, 10px) scale(0.985);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.16);
+    pointer-events: none;
+}
+body.layout--front .tile-scroll-wrapper.is-stack .container.scroll-test .hero-tile.stack-2,
+body.layout--front .tile-scroll-wrapper.is-stack .container.scroll-test .hero-tile.stack-hidden {
+    z-index: 2;
+    transform: rotate(-2deg) translate(20px, 20px) scale(0.97);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+    pointer-events: none;
+}
+body.layout--front .tile-scroll-wrapper.is-stack .container.scroll-test .hero-tile.stack-hidden {
+    z-index: 1;
+    opacity: 0;
+    box-shadow: none;
+}
+/* In the stack the intro is solid (the frosted white over the ochre, as one
+   color), so the cards behind it never show through the text. */
+body.layout--front .tile-scroll-wrapper.is-stack .container.scroll-test .hero-tile--intro {
+    background-color: rgb(245, 232, 207);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
 body.layout--front .hero-tile--intro .home-intro {
     /* Sentence above the "Based in NYC" line at every size (an older
        phone rule lays .home-intro out as a row). */

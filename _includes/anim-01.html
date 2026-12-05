@@ -306,6 +306,10 @@
         var dist = Math.abs((tile.offsetLeft + tile.offsetWidth / 2) - center);
         if (dist < minDist) { minDist = dist; idx = i; }
       });
+      restart(idx);
+    }
+
+    function restart(idx) {
       if (idx === lastIdx) return;
       lastIdx = idx;
       var anim = tiles[idx].querySelector('.css-anim');
@@ -319,7 +323,13 @@
       clearTimeout(timer);
       timer = setTimeout(restartCentered, 160);
     });
-    timer = setTimeout(restartCentered, 300); // page may load scrolled mid-row
+    // The phone card stack doesn't scroll: it says when the top card changes.
+    row.addEventListener('tilechange', function(e) {
+      if (row.parentNode.classList.contains('is-stack')) restart(e.detail);
+    });
+    timer = setTimeout(function() {
+      if (!row.parentNode.classList.contains('is-stack')) restartCentered();
+    }, 300); // page may load scrolled mid-row
   })();
 
   // ── Drag-to-scroll ───────────────────────────────────────────────
@@ -343,8 +353,12 @@
       if (!isDown && window._setCursorLock) window._setCursorLock(null);
     });
     row.addEventListener('mousedown', function(e) {
+      moved = false;
       if (e.detail > 1 && onText(e)) return;
-      isDown = true; moved = false;
+      // The phone card stack has its own swipe (below); just keep a drag
+      // from selecting text or dragging an image.
+      if (row.parentNode.classList.contains('is-stack')) { e.preventDefault(); return; }
+      isDown = true;
       row.classList.add('dragging');
       row.style.scrollSnapType = 'none';
       startX = e.pageX;
@@ -477,20 +491,32 @@
   })();
 
   // ── Scroll arrows + active tile (href management, bg, arrows) ────
+  // Two layouts share this: the sideways scroll row, and on phones (768px
+  // and narrower) a looping stack of cards you swipe through. Both use the
+  // same active card, tint, links, arrows and keys; only the layout and the
+  // way you move between cards differ.
   (function() {
     var row = document.getElementById('tile-scroll-row');
     if (!row) return;
+    var wrap = row.parentNode;
     var tiles = Array.from(document.querySelectorAll('.hero-tile'));
+    var n = tiles.length;
     var btnLeft = document.querySelector('.tile-scroll-arrow--left');
     var btnRight = document.querySelector('.tile-scroll-arrow--right');
-    if (!btnLeft || !btnRight || tiles.length === 0) return;
+    if (!btnLeft || !btnRight || n === 0) return;
 
     tiles.forEach(function(tile) {
       var href = tile.getAttribute('href');
       if (href) tile.dataset.href = href;
     });
 
+    var stackMQ = window.matchMedia('(max-width: 768px)');
+    var stackIdx = 0, lastIdx = -1;
+    function isStack() { return wrap.classList.contains('is-stack'); }
+    function mod(i) { return ((i % n) + n) % n; }
+
     function getCurrentIndex() {
+      if (isStack()) return stackIdx;
       var center = row.scrollLeft + row.clientWidth / 2;
       var closest = 0, minDist = Infinity;
       tiles.forEach(function(tile, i) {
@@ -502,55 +528,193 @@
 
     function update() {
       var idx = getCurrentIndex();
-      btnLeft.classList.toggle('is-disabled', idx === 0);
+      var stack = isStack();
+      // The row stops at the ends; the stack loops, so both arrows always go.
+      btnLeft.classList.toggle('is-disabled', !stack && idx === 0);
       // On the last card the right arrow becomes a return arrow back to the
       // first card (the intro) instead of greying out.
-      var last = idx === tiles.length - 1;
+      var last = !stack && idx === n - 1;
       btnRight.classList.toggle('is-return', last);
       btnRight.setAttribute('aria-label', last ? 'Back to start' : 'Next');
       tiles.forEach(function(tile, i) {
         var active = i === idx;
+        var d = mod(i - idx);
         tile.classList.toggle('is-active', active);
+        tile.classList.toggle('stack-1', stack && d === 1);
+        tile.classList.toggle('stack-2', stack && d === 2);
+        tile.classList.toggle('stack-hidden', stack && d > 2);
         if (tile.dataset.href) {
           if (active) tile.setAttribute('href', tile.dataset.href);
           else tile.removeAttribute('href');
         }
       });
       _applyTileBg(tiles[idx]);
+      if (idx !== lastIdx) {
+        lastIdx = idx;
+        row.dispatchEvent(new CustomEvent('tilechange', { detail: idx }));
+      }
     }
+
+    // ── Stack: swipe the top card away (either way) to move on ──
+    var FLY_MS = 320;
+    function clearInline(tile) {
+      ['transition', 'transform', 'opacity', 'zIndex', 'pointerEvents'].forEach(function(p) { tile.style[p] = ''; });
+    }
+    // Back to the class positions (animated), except cards still flying off.
+    function settle() {
+      tiles.forEach(function(tile) { if (!tile._flyT) clearInline(tile); });
+    }
+    function go(i) {
+      stackIdx = mod(i);
+      // If the new top card is one still flying off, it turns around.
+      var top = tiles[stackIdx];
+      if (top._flyT) { clearTimeout(top._flyT); top._flyT = null; }
+      settle();
+      update();
+    }
+    // dir 1 = next (the top card flies left), -1 = previous (flies right,
+    // and the previous card comes back from underneath).
+    function fly(dir) {
+      var card = tiles[stackIdx];
+      var s = dir > 0 ? -1 : 1;
+      card.style.zIndex = '99';
+      card.style.opacity = '1';
+      card.style.pointerEvents = 'none';
+      card.style.transition = 'transform ' + FLY_MS + 'ms cubic-bezier(0.3, 0, 0.5, 1)';
+      card.style.transform = 'translateX(' + Math.round(s * window.innerWidth * 1.3) + 'px) rotate(' + (s * 24) + 'deg)';
+      clearTimeout(card._flyT);
+      card._flyT = setTimeout(function() {
+        card._flyT = null;
+        // Off screen: jump to its new place in the stack, fading in there.
+        card.style.transition = 'none';
+        card.style.transform = '';
+        card.style.zIndex = '';
+        card.style.pointerEvents = '';
+        card.style.opacity = '0';
+        void card.offsetWidth;
+        card.style.transition = '';
+        card.style.opacity = '';
+      }, FLY_MS + 20);
+      go(stackIdx + dir);
+    }
+    // While dragging: the top card follows the finger and tilts. Dragging
+    // left brings the next card forward; dragging right shows the previous
+    // card underneath.
+    function applyDrag(dx) {
+      var top = tiles[stackIdx], next = tiles[mod(stackIdx + 1)], prev = tiles[mod(stackIdx - 1)];
+      var p = Math.min(1, Math.abs(dx) / 160);
+      top.style.transition = 'none';
+      top.style.transform = 'translateX(' + dx + 'px) rotate(' + (dx / 20) + 'deg)';
+      if (dx < 0) {
+        if (!prev._flyT) clearInline(prev);
+        next.style.transition = 'none';
+        next.style.transform = 'rotate(' + (3 * (1 - p)) + 'deg) translate(' + (10 * (1 - p)) + 'px, ' + (10 * (1 - p)) + 'px) scale(' + (0.985 + 0.015 * p) + ')';
+        top.style.zIndex = '';
+      } else {
+        if (!next._flyT) clearInline(next);
+        top.style.zIndex = '6';
+        prev.style.transition = 'none';
+        prev.style.opacity = '1';
+        prev.style.zIndex = '5';
+        prev.style.transform = 'scale(' + (0.92 + 0.08 * p) + ')';
+      }
+    }
+
+    var drag = null, swiped = false;
+    row.addEventListener('pointerdown', function(e) {
+      swiped = false;
+      if (!isStack() || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      if (!tiles[stackIdx].contains(e.target)) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, t: e.timeStamp, vx: 0, locked: false };
+    });
+    row.addEventListener('pointermove', function(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.locked) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        // Mostly up/down: leave it to the page.
+        if (Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+        drag.locked = swiped = true;
+        try { row.setPointerCapture(e.pointerId); } catch (err) {}
+        if (window._setCursorLock) window._setCursorLock('grabbing');
+      }
+      var dt = e.timeStamp - drag.t;
+      if (dt > 0) drag.vx = 0.7 * ((dx - drag.dx) / dt) + 0.3 * drag.vx;
+      drag.dx = dx; drag.t = e.timeStamp;
+      applyDrag(dx);
+    });
+    function endDrag(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var d = drag; drag = null;
+      if (!d.locked) return;
+      if (window._setCursorLock) window._setCursorLock(null);
+      // Far enough, or a quick flick the same way, sends the card off.
+      var vx = e.timeStamp - d.t > 100 ? 0 : d.vx;
+      var flick = Math.abs(vx) > 0.45 && Math.abs(d.dx) > 24 && (vx > 0) === (d.dx > 0);
+      if (e.type !== 'pointercancel' && (Math.abs(d.dx) > 80 || flick)) fly(d.dx < 0 ? 1 : -1);
+      else settle();
+    }
+    row.addEventListener('pointerup', endDrag);
+    row.addEventListener('pointercancel', endDrag);
+    // A swipe isn't a tap: don't open the card or swap an emoji.
+    row.addEventListener('click', function(e) {
+      if (swiped) { e.preventDefault(); e.stopPropagation(); swiped = false; }
+    }, true);
+
+    function setMode() {
+      var on = stackMQ.matches;
+      if (on === isStack()) return;
+      if (on) {
+        stackIdx = getCurrentIndex();
+        wrap.classList.add('is-stack');
+      } else {
+        tiles.forEach(function(tile) { clearTimeout(tile._flyT); tile._flyT = null; clearInline(tile); });
+        wrap.classList.remove('is-stack');
+        update();
+        var t = tiles[stackIdx];
+        row.scrollLeft = t.offsetLeft + t.offsetWidth / 2 - row.clientWidth / 2;
+      }
+      update();
+    }
+    if (stackMQ.addEventListener) stackMQ.addEventListener('change', setMode);
+    else if (stackMQ.addListener) stackMQ.addListener(setMode);
 
     tiles.forEach(function(tile) {
       tile.addEventListener('click', function() {
-        if (!tile.classList.contains('is-active')) {
+        if (!isStack() && !tile.classList.contains('is-active')) {
           tile.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
         }
       });
     });
 
     btnLeft.addEventListener('click', function() {
+      if (isStack()) { fly(-1); return; }
       var idx = getCurrentIndex();
       if (idx > 0) tiles[idx - 1].scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     });
     btnRight.addEventListener('click', function() {
+      if (isStack()) { fly(1); return; }
       var idx = getCurrentIndex();
-      var target = idx < tiles.length - 1 ? tiles[idx + 1] : tiles[0];
+      var target = idx < n - 1 ? tiles[idx + 1] : tiles[0];
       target.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     });
 
     // Left/right arrow keys step between cards, same as the arrow buttons,
-    // but stop at the last card: going back to the intro takes a click on
-    // the return button (keys get pressed in quick runs).
+    // but in the row they stop at the last card: going back to the intro
+    // takes a click on the return button (keys get pressed in quick runs).
+    // The stack just loops.
     document.addEventListener('keydown', function(e) {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
       var t = e.target;
       if (t && t.closest && t.closest('input, textarea, select, [contenteditable]')) return;
       e.preventDefault();
-      if (e.key === 'ArrowRight' && getCurrentIndex() === tiles.length - 1) return;
+      if (!isStack() && e.key === 'ArrowRight' && getCurrentIndex() === n - 1) return;
       (e.key === 'ArrowLeft' ? btnLeft : btnRight).click();
     });
 
-    row.addEventListener('scroll', update);
+    row.addEventListener('scroll', function() { if (!isStack()) update(); });
+    if (stackMQ.matches) wrap.classList.add('is-stack');
     update();
   })();
 
