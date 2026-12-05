@@ -938,6 +938,10 @@
     }
     setH();
     window.addEventListener('resize', setH);
+    // The masthead settles after this first measure (web fonts, the phone
+    // menu button showing up); a stale height made the page a little taller
+    // than the screen, so it could shift up and down.
+    if (window.ResizeObserver) new ResizeObserver(setH).observe(mh);
   })();
 
   // ── Recruiting tile grid animation ─────────────────────────────────
