@@ -1018,8 +1018,9 @@ body.layout--front .tile-scroll-wrapper.is-stack .container.scroll-test {
     overflow-y: visible;
     scroll-snap-type: none;
     cursor: auto;
-    /* Sideways swipes come to the script; up/down still scrolls the page. */
-    touch-action: pan-y;
+    /* Every drag on the cards goes to the script; the page never moves
+       under a swipe. (Taps still work.) */
+    touch-action: none;
 }
 body.layout--front .tile-scroll-wrapper.is-stack .container.scroll-test .hero-tile {
     position: absolute;
