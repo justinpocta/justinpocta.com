@@ -436,13 +436,21 @@ body.bg-dark .greedy-nav a.site-title {
     color: #fff;
 }
 /* Homepage: the intro already starts with the name, so the masthead drops it
-   and centers the nav. The nav keeps the name's height so the header is the
-   same size as on every other page. */
+   and centers the nav. The header is tighter than on other pages: one gap,
+   --nav-gap, is used above the nav links, between them and the cards, and
+   below the cards (see .tile-scroll-wrapper below), so all three are even. */
+body.layout--front {
+    --nav-gap: clamp(20px, 3.6vh, 36px);
+}
 body.layout--front .greedy-nav a.site-title {
     display: none;
 }
+body.layout--front .masthead__inner-wrap {
+    padding-top: var(--nav-gap);
+    padding-bottom: 0;
+}
 body.layout--front .greedy-nav {
-    min-height: 89px;
+    min-height: 0;
 }
 body.layout--front .greedy-nav .visible-links {
     justify-content: center;
@@ -918,7 +926,9 @@ a.hero-tile:hover { color: rgba(255,255,255,.75); text-decoration: none !importa
    background; on a card it takes a pale version of the card's color. -- */
 body.layout--front .tile-scroll-wrapper {
     --stage-h: calc(100svh - var(--masthead-h, 129px));
-    --tile-h: min(calc(var(--stage-h) - 56px), 900px);
+    /* The active card is centered in the stage with --nav-gap above and
+       below it, matching the gap above the nav links. */
+    --tile-h: min(calc(var(--stage-h) - 2 * var(--nav-gap, 28px)), 1100px);
     /* Card width. Wider on desktop, leaving a sliver of the next card. */
     --card-w: min(85vw, 1100px);
     padding-bottom: 0;
@@ -929,7 +939,9 @@ body.layout--front .tile-scroll-wrapper {
     }
 }
 body.layout--front .container.scroll-test {
-    min-height: calc(var(--stage-h) - 16px);
+    min-height: var(--stage-h);
+    /* Space between cards: the same --nav-gap as above and below them. */
+    gap: var(--nav-gap);
     /* Centers a card: half the row minus half a card. */
     padding: 0 max(24px, calc(50% - var(--card-w) / 2));
     scroll-padding-inline: max(24px, calc(50% - var(--card-w) / 2));
