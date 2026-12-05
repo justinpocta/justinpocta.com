@@ -1008,14 +1008,27 @@ body.layout--front .container.scroll-test .hero-tile--intro {
    .is-stack to the wrapper and gives each card its place: .is-active on
    top, .stack-1 and .stack-2 peeking out behind it, the rest hidden. The
    swipe and fly-off are inline styles set by that script. -- */
+body.layout--front .tile-scroll-wrapper.is-stack {
+    height: var(--stage-h);
+}
+/* The stack's box covers the whole screen, from the very top (behind the
+   masthead, which stays on top) to the bottom, and clips on every side. A
+   tilted card hangs off the top and bottom as well as the side, and letting
+   it out stretched the page for a moment, which made the whole stack jump
+   up and down (iPad). Reaching up behind the masthead means every clipped
+   edge is a screen edge, so no card is ever visibly cut off. */
 body.layout--front .tile-scroll-wrapper.is-stack .container.scroll-test {
     display: block;
-    height: var(--stage-h);
+    position: absolute;
+    top: calc(-1 * var(--masthead-h, 0px));
+    left: 0;
+    right: 0;
+    height: calc(var(--stage-h) + var(--masthead-h, 0px));
+    min-height: 0;
     padding: 0;
-    /* Clip cards flying off the sides (no sideways page scroll), but let
-       shadows spill out above and below. */
-    overflow-x: clip;
-    overflow-y: visible;
+    /* (hidden is the fallback for browsers without clip.) */
+    overflow: hidden;
+    overflow: clip;
     scroll-snap-type: none;
     cursor: auto;
     /* Every drag on the cards goes to the script; the page never moves
@@ -1024,7 +1037,7 @@ body.layout--front .tile-scroll-wrapper.is-stack .container.scroll-test {
 }
 body.layout--front .tile-scroll-wrapper.is-stack .container.scroll-test .hero-tile {
     position: absolute;
-    top: var(--nav-gap);
+    top: calc(var(--masthead-h, 0px) + var(--nav-gap));
     left: calc(50% - var(--card-w) / 2);
     width: var(--card-w);
     height: var(--tile-h);
