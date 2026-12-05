@@ -335,7 +335,7 @@
     // Grab cursor on the cards; a pointer over the intro's clickable emoji.
     row.addEventListener('mouseover', function(e) {
       if (isDown || !window._setCursorLock) return;
-      var group = e.target.closest && e.target.closest('.hero-tile--intro .nowrap');
+      var group = e.target.closest && e.target.closest('.hero-tile--intro .nowrap, .hero-tile--intro .intro-place');
       var swap = group && group.querySelector('.intro-emoji[data-alts]');
       window._setCursorLock(swap ? 'pointer' : 'grab');
     });
@@ -739,10 +739,11 @@
     var intro = document.querySelector('.hero-tile--intro');
     if (!intro) return;
     var still = window.matchMedia('(prefers-reduced-motion: reduce)');
-    // The emoji and its keyword (their .nowrap group) are both clickable.
+    // The emoji and its keyword (their .nowrap group) are both clickable,
+    // and for the NYC line the whole line is (a bigger, easier tap target).
     // Only single clicks swap, so a double-click can still select a word.
     intro.addEventListener('click', function(e) {
-      var group = e.target.closest('.nowrap');
+      var group = e.target.closest('.intro-place, .nowrap');
       var el = group && group.querySelector('.intro-emoji[data-alts]');
       if (!el || e.detail > 1) return;
       var alts = el.getAttribute('data-alts').split('|');
