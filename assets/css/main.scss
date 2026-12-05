@@ -1254,6 +1254,24 @@ body.layout--front .hero-tile--intro h1.intro-measure {
 @media (prefers-reduced-motion: reduce) {
     .emoji-pop .intro-kw { animation: none; }
 }
+/* Phones and narrow screens, where the sentence is centered: no blank spot
+   held for each emoji. It grows its own space as it pops in (width and the
+   gap after it, from 0 to the full size the script measured, --pop-w), so
+   its line widens evenly from the middle, and the keyword just rides along
+   (no slide). The blank-spot version is for the left-aligned desktop text,
+   where growing would shove the rest of the line sideways. */
+@media (max-width: 768px) and (prefers-reduced-motion: no-preference) {
+    .hero-tile--intro.emoji-pop h1 .intro-emoji:not(.swap-a):not(.swap-b) {
+        animation-name: emoji-grow;
+    }
+    .hero-tile--intro.emoji-pop h1 .intro-kw {
+        animation: none;
+    }
+}
+@keyframes emoji-grow {
+    from { width: 0; margin-right: 0; opacity: 0; transform: scale(0); }
+    to   { width: var(--pop-w); margin-right: var(--emoji-gap, 0.3em); opacity: 1; transform: scale(1); }
+}
 /* Clickable emoji (data-alts), together with the keyword after it: the
    emoji grows a little on hover to hint at it. Each
    click swaps in the next emoji with the same spring, its width going from
