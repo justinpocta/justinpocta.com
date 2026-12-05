@@ -1081,6 +1081,9 @@ body.layout--front .hero-tile--intro h1 {
        full sentence, with emoji in it. */
     line-height: 1.38;
     font-weight: 400;
+    /* Besley's word space is wide (0.30em; most serifs are about 0.25em),
+       which reads loose at this size. This brings it to about 0.26em. */
+    word-spacing: -0.04em;
     /* Left-aligned from the card's left edge. (A centered block that shrinks
        to its longest line re-centered as the emoji popped in.) The
        line-break script spreads the emoji out measuring from each line's
@@ -1195,8 +1198,9 @@ body.layout--front .hero-tile--intro h1.intro-measure {
 .intro-emoji {
     display: inline-block;
     /* The gap after the emoji is a margin, not a typed space. About a word
-       space: emoji fill their whole box, letters don't. */
-    margin-right: var(--emoji-gap, 0.35em);
+       space (the intro's tightened one): emoji fill their whole box,
+       letters don't. */
+    margin-right: var(--emoji-gap, 0.3em);
     font-size: 0.85em;
     font-style: normal;
 }

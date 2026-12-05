@@ -678,6 +678,7 @@
     }
     if (stackMQ.addEventListener) stackMQ.addEventListener('change', setMode);
     else if (stackMQ.addListener) stackMQ.addListener(setMode);
+    window.addEventListener('resize', setMode); // backup; does nothing if unchanged
 
     tiles.forEach(function(tile) {
       tile.addEventListener('click', function() {
@@ -858,12 +859,17 @@
 
     layout();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
-    var lastW = window.innerWidth, timer;
+    // Reruns only when the sentence's own box changes width. (The window
+    // can report size changes that don't touch it, like Safari zooming or a
+    // scrollbar; rerunning on those could flip between two layouts.)
+    var lastW = h1.clientWidth, timer;
     window.addEventListener('resize', function() {
-      if (window.innerWidth === lastW) return;
-      lastW = window.innerWidth;
       clearTimeout(timer);
-      timer = setTimeout(layout, 120);
+      timer = setTimeout(function() {
+        if (h1.clientWidth === lastW) return;
+        lastW = h1.clientWidth;
+        layout();
+      }, 120);
     });
   })();
 
@@ -933,15 +939,32 @@
   (function() {
     var mh = document.querySelector('.masthead');
     if (!mh) return;
+    // Rounded up: a fraction of a pixel too tall would make the page
+    // scrollable. Only written when it changes.
+    var lastH = -1;
     function setH() {
-      document.documentElement.style.setProperty('--masthead-h', mh.offsetHeight + 'px');
+      var h = Math.ceil(mh.getBoundingClientRect().height);
+      if (h === lastH) return;
+      lastH = h;
+      document.documentElement.style.setProperty('--masthead-h', h + 'px');
     }
     setH();
-    window.addEventListener('resize', setH);
     // The masthead settles after this first measure (web fonts, the phone
     // menu button showing up); a stale height made the page a little taller
-    // than the screen, so it could shift up and down.
-    if (window.ResizeObserver) new ResizeObserver(setH).observe(mh);
+    // than the screen, so it could shift up and down. Measured again at
+    // fixed moments, not by watching the masthead: in Safari a watcher could
+    // feed back on itself (a scrollbar coming and going) and shake the page.
+    document.addEventListener('DOMContentLoaded', setH);
+    window.addEventListener('load', setH);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(setH);
+    // Again a moment after a resize: the theme rearranges the nav links
+    // (into or out of the menu button) after this first runs.
+    var settleT;
+    window.addEventListener('resize', function() {
+      setH();
+      clearTimeout(settleT);
+      settleT = setTimeout(setH, 200);
+    });
   })();
 
   // ── Recruiting tile grid animation ─────────────────────────────────
