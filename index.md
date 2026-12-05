@@ -32,14 +32,9 @@ galleryProjects:
 ---
 
 <!-- <img src="../assets/img/profile-pic.jpg" style="overflow:hidden; border-radius:500px; height:200px; width:200px; float: left; margin-right:20px;"><br> -->
-<div class="hero-intro">
-<h1 style="text-align:center; text-wrap:balance; margin: 0;">
-  <span class="word-pop" style="animation-delay:0.0s"><a href="info.html" class="rinse-repeat-link">Justin Pocta</a> is a Product Designer living in Brooklyn, NY.</span>
-</h1>
-</div>
-
-<span class="project-subheader hero-select-projects">Select Projects</span>
-
-{% include anim-01.html %}
-
-<div style="padding-bottom: 40px;"></div>
+{%- comment -%} The intro is the first slide of the project carousel (see anim-01.html). {%- endcomment -%}
+{%- capture home_intro -%}
+<h1><span class="word-pop" style="animation-delay:0.0s"><span class="nowrap"><span class="intro-emoji intro-face" aria-hidden="true"><img src="{{ '/assets/img/intro-face.jpg' | relative_url }}" alt="" draggable="false"></span><span class="intro-kw"><a href="info.html" class="rinse-repeat-link">Justin Pocta</a></span></span> is a Product Designer who observes with <span class="nowrap"><span class="intro-emoji" data-alts="♥️|👁️|😰|🫂" aria-hidden="true">♥️</span><span class="intro-kw"><em>empathy</em>,</span></span> explores with <span class="nowrap"><span class="intro-emoji" data-alts="✨|🤔|🙇🏻‍♂️|📝" aria-hidden="true">✨</span><span class="intro-kw"><em>curiosity</em>,</span></span> and builds <span class="nowrap"><span class="intro-emoji" data-alts="🤝|🏗️|👯|🔄" aria-hidden="true">🤝</span><span class="intro-kw"><em>collaboratively</em>.</span></span></span></h1>
+<p class="intro-place">Based in <span class="nowrap"><span class="intro-emoji" data-alts="🗽|🍕🐀|🚲🚇🚌" aria-hidden="true">🗽</span>NYC</span></p>
+{%- endcapture -%}
+{% include anim-01.html intro=home_intro %}

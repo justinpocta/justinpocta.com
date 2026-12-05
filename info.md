@@ -34,27 +34,17 @@ I love working with teams that value asking questions. _Why are we creating a gi
 
 </div>
 <div class="info-grid__contact fade-in-block" style="animation-delay:1.05s;">
-  <p style="margin: 0 0 12px; font-weight: 400; font-size: 0.78em; text-transform: uppercase; letter-spacing: 0.1em; color: #999;">Get in Touch</p>
-  <div class="gi-links" style="display: flex; flex-direction: column; gap: 12px;">
-    <a href="mailto:howdy@justinpocta.com?subject=Hello" style="display:flex; align-items:center; gap:10px; text-decoration:none; color:#B8963A;">
-      <i class="fas fa-envelope" style="font-size:1.1em; width:1.2em; text-align:center;"></i>
-      <span style="font-size:0.85em;">Email</span>
-    </a>
-    <a href="https://linkedin.com/in/justinpocta" style="display:flex; align-items:center; gap:10px; text-decoration:none; color:#B8963A;">
-      <i class="fab fa-linkedin" style="font-size:1.1em; width:1.2em; text-align:center;"></i>
-      <span style="font-size:0.85em;">LinkedIn</span>
-    </a>
-    <a href="/resume" style="display:flex; align-items:center; gap:10px; text-decoration:none; color:#B8963A;">
-      <i class="fas fa-file-alt" style="font-size:1.1em; width:1.2em; text-align:center;"></i>
-      <span style="font-size:0.85em;">Resume</span>
-    </a>
+  <div class="gi-links">
+    <a class="gi-button" href="mailto:howdy@justinpocta.com?subject=Hello"><i class="fas fa-envelope" aria-hidden="true"></i><span>Email</span></a>
+    <a class="gi-button" href="https://linkedin.com/in/justinpocta"><i class="fab fa-linkedin" aria-hidden="true"></i><span>LinkedIn</span></a>
+    <a class="gi-button" href="/resume"><i class="fas fa-file-alt" aria-hidden="true"></i><span>Résumé</span></a>
   </div>
 </div>
 </div>
 
 <div class="project-footer-nav">
   <a href="/">← Work</a>
-  <a href="/resume">Resume →</a>
+  <a href="/hi/">Fun →</a>
 </div>
 
 <div style="padding-bottom: 40px;"></div>

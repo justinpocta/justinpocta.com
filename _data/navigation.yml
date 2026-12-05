@@ -7,10 +7,7 @@ main:
     match: [/, /highlight-recruiting, /opengov, /smartling-jobs, /smartling-workflows, /smartling-transcreation, /highlight-community, /zipments, /homeward]
   - title: "Info"
     url: /info
-    match: [/info]
-  - title: "Résumé"
-    url: /resume
-    match: [/resume]
+    match: [/info, /resume]
   - title: "Fun"
     url: https://hi.justinpocta.com
     match: [/hi, /hi2]
