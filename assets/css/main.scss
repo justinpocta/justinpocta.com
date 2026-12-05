@@ -4,6 +4,11 @@ search: false
 ---
 @charset "UTF-8";
 
+/* Body and UI font: Helvetica Neue (built into Apple devices; Arial elsewhere).
+   The theme reads this for body copy, buttons, captions and so on. Headlines
+   use Besley (see the h1-h6 rule below). */
+$sans-serif: "Helvetica Neue", Helvetica, Arial, sans-serif;
+
 @import "minimal-mistakes/skins/{{ site.minimal_mistakes_skin | default: 'default' }}"; // skin
 @import "minimal-mistakes"; // main partials
 
@@ -12,6 +17,10 @@ search: false
 @import '../css/ibm-plex.min.css';
 
 body.layout--front {
+    /* The intro slide's page color: ochre, so the frosted white intro card
+       stands out. Project cards replace it with their own tint
+       (_applyTileBg in anim-01.html). */
+    background-color: #DDAE55;
     transition: background-color 0.4s ease;
 }
 .page__content p, .initial-content p {
@@ -327,7 +336,7 @@ img.mfp-img {
 
 
 i, em, blockquote, figure, figcaption {
-    font-family: IBM Plex Sans, Merriweather, serif;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
     font-style: italic;
     // font-size: 0.75em;
 }
@@ -338,9 +347,18 @@ i, em, blockquote, figure, figcaption {
 //  }
 
 H1 {
-    font-family: IBM Plex Sans, Merriweather, serif;
     font-weight: 400;
     line-height: 2.4rem;
+}
+/* Headline font: Besley (loaded in _includes/head.html). Body copy and the
+   nav stay sans serif. The Fun page sets its own fonts, so it is unaffected. */
+h1, h2, h3, h4, h5, h6 {
+    font-family: "Besley", Georgia, "Times New Roman", serif;
+}
+/* Italics inside a headline stay in Besley (the i/em rule above would switch
+   them to the sans). */
+:is(h1, h2, h3, h4, h5, h6) :is(em, i) {
+    font-family: inherit;
 }
 
 span.project-subheader {
@@ -388,33 +406,46 @@ span.hero-select-projects {
 }
 
 .greedy-nav a {
-    font-family: IBM Plex Sans, Helvetica, sans-serif !important;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif !important;
     font-weight: 400 !important;
 }
 .greedy-nav a:hover {
     // color:#9C7A00 !important; not the vibe anymore
 }
-.site-title {
-    display: inline-block;
+/* Typed name in the masthead (replaced the hand-lettered signature,
+   assets/img/signature.svg, which is kept). Same height the signature
+   took, so the header and everything below it stay where they were. */
+/* (.greedy-nav a.site-title: it sits inside the nav, so it has to outrank
+   the nav link rules above, which set display, weight and color.) */
+.greedy-nav a.site-title {
+    display: inline-flex;
+    align-items: center;
     position: relative;
-    font-size: 0;
-    width: 175px;
-    aspect-ratio: 176 / 90;
+    min-height: 89px;
+    padding-bottom: 11px; /* lines its baseline up with the nav links' */
+    font-family: "Besley", Georgia, "Times New Roman", serif !important;
+    font-size: 1.1rem;
+    font-weight: 400 !important;
+    letter-spacing: 0;
+    white-space: nowrap;
+    color: #333;
     text-decoration: none !important;
-    transition: opacity 0.2s ease;
+    transition: opacity 0.2s ease, color 0.4s ease;
 }
-.site-title::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background-image: url('/assets/img/signature.svg');
-    background-repeat: no-repeat;
-    background-size: contain;
-    background-position: left center;
-    transition: filter 0.4s ease;
+body.bg-dark .greedy-nav a.site-title {
+    color: #fff;
 }
-body.bg-dark .site-title::before {
-    filter: invert(1);
+/* Homepage: the intro already starts with the name, so the masthead drops it
+   and centers the nav. The nav keeps the name's height so the header is the
+   same size as on every other page. */
+body.layout--front .greedy-nav a.site-title {
+    display: none;
+}
+body.layout--front .greedy-nav {
+    min-height: 89px;
+}
+body.layout--front .greedy-nav .visible-links {
+    justify-content: center;
 }
 body.bg-dark .hero-intro h1 {
     color: #fff;
@@ -449,12 +480,33 @@ body.bg-dark .masthead__menu-item a:hover {
    pages too. */
 .greedy-nav .visible-links a:before {
     background: currentColor;
+    /* Thin, with room below the letters (the theme's is 4px and sits
+       almost on the baseline). Same bar for hover and the current page. */
+    height: 1.5px;
+    bottom: -1px;
+}
+/* The link row hides overflow (the theme collapses links into the burger
+   menu that way), which would clip the bar now that it sits below the
+   links. Extra room inside, cancelled outside, so nothing else moves. */
+.greedy-nav .visible-links {
+    padding-bottom: 6px;
+    margin-bottom: -6px;
 }
 .greedy-nav .visible-links a[aria-current="page"]:before {
     transform: scaleX(1);
 }
 .masthead__menu-item a[aria-current="page"] {
     color: #333 !important;
+}
+/* On the intro's ochre the usual #666 nav grey is only 2.8:1, so the links
+   go darker there: #333 is 6.2:1, black 10.3:1 (on-intro is set by
+   _applyTileBg in anim-01.html). */
+body.layout--front.on-intro .masthead__menu-item a {
+    color: #333 !important;
+}
+body.layout--front.on-intro .masthead__menu-item a:hover,
+body.layout--front.on-intro .masthead__menu-item a[aria-current="page"] {
+    color: #000 !important;
 }
 body.bg-dark .masthead__menu-item a[aria-current="page"] {
     color: #fff !important;
@@ -535,6 +587,15 @@ body.layout--front .rinse-repeat-link {
     opacity: 0;
     transform: translateY(6px);
     transition: opacity 0.3s ease 0.05s, transform 0.3s ease 0.05s;
+}
+/* Project names on the homepage cards: the headline font, big and bold.
+   (!important to beat the old phone rule that sets every project name to
+   1.3em.) */
+.hero-tile .project-title-name {
+    font-family: "Besley", Georgia, "Times New Roman", serif;
+    font-size: clamp(24px, 2.2vw, 32px) !important;
+    font-weight: 700;
+    line-height: 1.2;
 }
 .hero-tile:hover .project-title-name,
 .hero-tile.is-active .project-title-name {
@@ -662,13 +723,45 @@ body.layout--front .rinse-repeat-link {
 }
 .tile-scroll-arrow--left { left: 16px; }
 .tile-scroll-arrow--right { right: 16px; }
+/* Only the left arrow is ever disabled (on the first card, the intro):
+   it fades out of sight there rather than greying. */
 .tile-scroll-arrow.is-disabled {
-    opacity: 0.2;
+    opacity: 0;
+    visibility: hidden;
     pointer-events: none;
+    transition: background 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, visibility 0s linear 0.2s;
 }
 .tile-scroll-arrow:not(.is-disabled):hover {
     background: rgba(255,255,255,0.92);
     box-shadow: 0 4px 20px rgba(0,0,0,0.18);
+}
+/* Right arrow: a chevron, or on the last card a return arrow back to the
+   intro (the .is-return class is set by the arrow script in anim-01.html). */
+.tile-scroll-arrow .arrow-icon-return,
+.tile-scroll-arrow.is-return .arrow-icon-next {
+    display: none;
+}
+/* Return arrow: reversed out, white on orange-red. White on #C8431A is
+   4.91:1 and on the hover color #B93A12 is 5.71:1 (WCAG AA). */
+.tile-scroll-arrow.is-return {
+    background: #C8431A;
+    border-color: #C8431A;
+    color: #fff;
+}
+.tile-scroll-arrow.is-return:not(.is-disabled):hover {
+    background: #B93A12;
+    border-color: #B93A12;
+}
+.tile-scroll-arrow.is-return .arrow-icon-return {
+    display: block;
+    animation: arrow-icon-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes arrow-icon-in {
+    from { opacity: 0; transform: scale(0.5) rotate(-40deg); }
+    to   { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .tile-scroll-arrow.is-return .arrow-icon-return { animation: none; }
 }
 .tile-scroll-arrow::before {
     content: '';
@@ -818,6 +911,291 @@ a.hero-tile:hover { color: rgba(255,255,255,.75); text-decoration: none !importa
     .tile-scroll-wrapper { padding-bottom: 0; }
 }
 
+/* -- Homepage: the intro is the first slide of the project carousel, plain
+   text with no card behind it, and it slides away like the cards do. The
+   cards fill the screen under the masthead (--masthead-h is measured by a
+   script in _includes/anim-01.html). On the intro the page keeps its plain
+   background; on a card it takes a pale version of the card's color. -- */
+body.layout--front .tile-scroll-wrapper {
+    --stage-h: calc(100svh - var(--masthead-h, 129px));
+    --tile-h: min(calc(var(--stage-h) - 56px), 900px);
+    /* Card width. Wider on desktop, leaving a sliver of the next card. */
+    --card-w: min(85vw, 1100px);
+    padding-bottom: 0;
+}
+@media (min-width: 1024px) {
+    body.layout--front .tile-scroll-wrapper {
+        --card-w: min(90vw, 1400px);
+    }
+}
+body.layout--front .container.scroll-test {
+    min-height: calc(var(--stage-h) - 16px);
+    /* Centers a card: half the row minus half a card. */
+    padding: 0 max(24px, calc(50% - var(--card-w) / 2));
+    scroll-padding-inline: max(24px, calc(50% - var(--card-w) / 2));
+}
+body.layout--front .container.scroll-test .hero-tile {
+    width: var(--card-w);
+    max-width: none;
+    height: calc(var(--tile-h) - 40px);
+}
+body.layout--front .container.scroll-test .hero-tile.is-active {
+    height: var(--tile-h);
+}
+body.layout--front .container.scroll-test .hero-tile--intro {
+    justify-content: center;
+    position: relative;
+    /* Lets the intro text size itself to the card (cqi units). */
+    container-type: inline-size;
+    /* Gap between the card's edges and its corner pieces (the mark, the NYC
+       line) and the sentence's left edge: 3% of the window, or on narrower
+       cards a share of the card itself (24px to 32px), whichever is more.
+       (Resolved where it's used, so cqi measures this card.) */
+    --edge: max(clamp(16px, 3vw, 48px), clamp(24px, 6cqi, 32px));
+    overflow: visible;
+    filter: none;
+    cursor: grab;
+    /* A card like the others, but frosted white instead of a color. */
+    background-color: rgba(255, 255, 255, 0.72);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    /* The page fades to white toward the bottom; a faint shadow keeps the
+       card's edge visible there. */
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 40px rgba(0, 0, 0, 0.06);
+}
+/* Phones: smaller arrows tucked against the screen edges, and a little room
+   inside the intro, so the arrows never sit on top of the text. */
+@media (max-width: 768px) {
+    body.layout--front .tile-scroll-arrow {
+        width: 36px;
+        height: 36px;
+    }
+    body.layout--front .tile-scroll-arrow--left { left: 4px; }
+    body.layout--front .tile-scroll-arrow--right { right: 4px; }
+    body.layout--front .container.scroll-test .hero-tile--intro .home-intro { padding: 0 16px; }
+}
+/* Off to the side, the intro fades back the way the inactive cards go grey. */
+body.layout--front .container.scroll-test .hero-tile--intro:not(.is-active) {
+    opacity: 0.3;
+}
+body.layout--front .container.scroll-test .hero-tile--intro {
+    transition: opacity 0.3s ease, height 0.3s ease;
+}
+body.layout--front .hero-tile--intro .home-intro {
+    /* Sentence above the "Based in NYC" line at every size (an older
+       phone rule lays .home-intro out as a row). */
+    display: block;
+    min-height: 0;
+    padding: 0 var(--edge);
+}
+body.layout--front .hero-tile--intro h1 {
+    /* Sized from the card's width (cqi: the intro card is a size container),
+       so narrow cards, which are tall with room to spare, get bigger text.
+       px, not rem: the theme changes the root size at breakpoints. The vw
+       line is a fallback for browsers without container units. */
+    font-size: clamp(1.4rem, 3.2vw, 46px);
+    font-size: clamp(22px, 8cqi, 46px);
+    /* A little more room between lines than a headline usually gets: it's a
+       full sentence, with emoji in it. */
+    line-height: 1.38;
+    font-weight: 400;
+    /* Left-aligned from the card's left edge. (A centered block that shrinks
+       to its longest line re-centered as the emoji popped in.) The
+       line-break script spreads the emoji out measuring from each line's
+       start. */
+    text-align: left;
+    text-wrap: balance;
+    max-width: 21em;
+    margin: 0;
+    color: #000;
+    /* Drags like a card, but double/triple-click still selects the text
+       (see the drag script in anim-01.html). */
+    user-select: text;
+}
+/* Phones and narrow screens: centered. The lines there are short and
+   uneven (the line-break script spreads the emoji, measuring from each
+   line's middle when centered), and centered reads as a deliberate shape. */
+@media (max-width: 768px) {
+    body.layout--front .hero-tile--intro h1 {
+        text-align: center;
+        margin: 0 auto;
+    }
+}
+/* "Based in NYC": a small line in the intro card's corner. */
+body.layout--front .hero-tile--intro .intro-place {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    /* px, not rem: the theme raises the root size on big screens. */
+    font-size: clamp(12px, 1.05vw, 15px);
+    line-height: 1.3;
+    font-weight: 400;
+    /* Tucked into the card's bottom-right corner, as far from the bottom and
+       right edges as the sentence is from the left (.home-intro's padding;
+       16px on phones). */
+    position: absolute;
+    right: var(--edge);
+    bottom: var(--edge);
+    text-align: right;
+    /* All caps, small, with a touch of letter spacing. */
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    /* Neutral grey: about 4.9:1 on the intro card (WCAG AA for normal text). */
+    color: #666;
+    margin: 0;
+    transition: none;
+    user-select: text;
+}
+/* The arrow-and-nib mark in the intro card's top-right corner, inset like
+   the "Based in NYC" line. The SVG is drawn in white, so it's used as a
+   mask and the color comes from background-color. Decorative only, and
+   it lets presses through so the card still drags. */
+body.layout--front .hero-tile--intro .intro-schematic {
+    position: absolute;
+    top: var(--edge);
+    right: var(--edge);
+    /* 14% of the card, but never under 100px, so on a phone's narrow card
+       it takes a bigger share and its thin tail lines stay crisp. */
+    width: clamp(100px, 14%, 232px);
+    aspect-ratio: 1320 / 554;
+    background-color: #7B6C67;
+    -webkit-mask: url("../img/nomadic-schematic.svg") center / contain no-repeat;
+    mask: url("../img/nomadic-schematic.svg") center / contain no-repeat;
+    pointer-events: none;
+}
+/* The italic keywords take the warm brown, for some variety. */
+body.layout--front .hero-tile--intro h1 em {
+    color: rgb(122, 100, 64);
+}
+/* The name: regular weight, always underlined (it links to Info). */
+body.layout--front .hero-tile--intro .rinse-repeat-link {
+    color: #000;
+    font-weight: 400;
+}
+/* The line sits just below the letters. Besley leaves a lot of room under
+   the baseline (0.43em), so the default bottom-of-box line sat nearly on
+   the next line. */
+body.layout--front .hero-tile--intro .rinse-repeat-link {
+    padding-bottom: 0;
+    background-position: 0 calc(100% - 0.28em);
+    background-size: 100% max(1px, 0.04em);
+}
+body.layout--front .hero-tile--intro .rinse-repeat-link:hover {
+    background-size: 100% max(1px, 0.04em);
+}
+/* Line breaks picked by a script in anim-01.html to spread the emoji out.
+   Once set, the browser shouldn't rebalance the lines. */
+body.layout--front .hero-tile--intro h1.intro-lines-set {
+    text-wrap: wrap;
+}
+/* Hidden one-line copy that script measures, then removes. */
+body.layout--front .hero-tile--intro h1.intro-measure {
+    position: absolute;
+    left: 0;
+    top: 0;
+    visibility: hidden;
+    pointer-events: none;
+    white-space: nowrap;
+    width: auto;
+    max-width: none;
+}
+.intro-measure,
+.intro-measure * {
+    animation: none !important;
+    transition: none !important;
+}
+/* Each emoji stays on the same line as the word it goes with. */
+.hero-tile--intro .nowrap {
+    white-space: nowrap;
+}
+.intro-emoji {
+    display: inline-block;
+    /* The gap after the emoji is a margin, not a typed space. About a word
+       space: emoji fill their whole box, letters don't. */
+    margin-right: var(--emoji-gap, 0.35em);
+    font-size: 0.85em;
+    font-style: normal;
+}
+/* On load each emoji's spot is already there, blank, and the emoji springs
+   up in it (a little past full size and back), one at a time in a random
+   order. Nothing around it moves. The script in anim-01.html shuffles the
+   order, sets --pop-delay, and adds .emoji-pop. */
+.emoji-pop .intro-emoji {
+    animation: emoji-in 1s backwards;
+    animation-delay: var(--pop-delay, 0s);
+    /* A spring: overshoots by about 13%, settles back. */
+    animation-timing-function: linear(0, 0.157, 0.32, 0.478, 0.624, 0.753, 0.862, 0.951, 1.019, 1.068, 1.101, 1.12, 1.127, 1.126, 1.118, 1.105, 1.09, 1.074, 1.058, 1.043, 1.029, 1.018, 1.008, 1, 0.995, 0.991, 0.989, 0.987, 0.987, 0.988, 0.989, 0.99, 0.992, 0.994, 0.995, 0.997, 0.998, 0.999, 1, 1, 1);
+}
+/* A round photo before the name, sized and spaced like the emoji (it pops
+   in with them, the same way). The image is a 200px crop of profile-pic.jpg. */
+.intro-face {
+    vertical-align: -0.14em;
+}
+.intro-face img {
+    display: block;
+    width: 1em;
+    height: 1em;
+    border-radius: 50%;
+    object-fit: cover;
+}
+/* The NYC line's emoji is just there on load (no pop-in). It still swaps
+   with the spring when clicked. */
+.emoji-pop .intro-place .intro-emoji:not(.swap-a):not(.swap-b) {
+    animation: none;
+}
+@keyframes emoji-in {
+    from { opacity: 0; transform: scale(0); }
+    to   { opacity: 1; transform: scale(1); }
+}
+/* The keyword after each emoji (plus its comma) starts centered over the
+   emoji's blank spot and its own, then springs right into place in step
+   with the emoji (--kw-shift and --pop-delay set by the script). Only that
+   word moves; the rest of the line stays put. */
+.intro-kw {
+    display: inline-block;
+}
+.emoji-pop .intro-kw {
+    animation: kw-in 1s backwards;
+    animation-delay: var(--pop-delay, 0s);
+    animation-timing-function: linear(0, 0.157, 0.32, 0.478, 0.624, 0.753, 0.862, 0.951, 1.019, 1.068, 1.101, 1.12, 1.127, 1.126, 1.118, 1.105, 1.09, 1.074, 1.058, 1.043, 1.029, 1.018, 1.008, 1, 0.995, 0.991, 0.989, 0.987, 0.987, 0.988, 0.989, 0.99, 0.992, 0.994, 0.995, 0.997, 0.998, 0.999, 1, 1, 1);
+}
+@keyframes kw-in {
+    from { transform: translateX(var(--kw-shift, 0)); }
+    to   { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .emoji-pop .intro-kw { animation: none; }
+}
+/* Clickable emoji (data-alts), together with the keyword after it: the
+   emoji grows a little on hover to hint at it. Each
+   click swaps in the next emoji with the same spring, its width going from
+   the old emoji's to the new one's (--swap-from / --swap-to, set by the
+   script in anim-01.html). */
+.intro-emoji[data-alts] {
+    transition: transform 0.2s ease;
+}
+.hero-tile--intro .nowrap:hover > .intro-emoji[data-alts] {
+    transform: scale(1.15);
+}
+.emoji-pop .intro-emoji.swap-a,
+.emoji-pop .intro-emoji.swap-b {
+    animation-duration: 0.7s;
+    animation-delay: 0s;
+    animation-fill-mode: none;
+}
+.emoji-pop .intro-emoji.swap-a { animation-name: emoji-swap-a; }
+.emoji-pop .intro-emoji.swap-b { animation-name: emoji-swap-b; }
+/* No transform in the end frame, so the spring lands on whatever scale the
+   emoji has (1.15 while hovered) instead of jumping there afterward. */
+@keyframes emoji-swap-a {
+    from { width: var(--swap-from); transform: scale(0.3); }
+    to   { width: var(--swap-to); }
+}
+@keyframes emoji-swap-b {
+    from { width: var(--swap-from); transform: scale(0.3); }
+    to   { width: var(--swap-to); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .emoji-pop .intro-emoji { animation: none; }
+}
 @media (prefers-reduced-motion: reduce) {
     .css-anim * { animation: none !important; }
 }
@@ -1039,17 +1417,93 @@ a.hero-tile:hover { color: rgba(255,255,255,.75); text-decoration: none !importa
     border-top: 1px solid rgba(0, 0, 0, 0.18);
     margin-top: 4em;
 }
-.project-footer-nav a {
-    font-size: 0.8em;
+/* Footer links are pill buttons matching the side arrows' hover pill:
+   frosted white, thin border, chevron icon (the script in head/custom.html
+   swaps the typed arrows for SVG chevrons, or a house for "Home"). */
+.project-footer-nav a,
+.project-footer-nav a:link,
+.project-footer-nav a:visited {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: 22px;
+    background: rgba(255,255,255,0.72);
+    border: 1px solid rgba(0,0,0,0.15);
+    color: #333;
+    font-size: 12px;
     font-weight: 400;
-    color: #999;
     text-transform: uppercase;
     letter-spacing: 0.08em;
     text-decoration: none;
-    transition: color 0.2s ease;
+    transition: background 0.2s ease, box-shadow 0.2s ease;
 }
-.project-footer-nav a:hover {
+.project-footer-nav a.has-icon--prev { padding-left: 13px; }
+.project-footer-nav a.has-icon--next { padding-right: 13px; }
+.project-footer-nav a svg { flex: none; }
+.project-footer-nav a:hover,
+.project-footer-nav a:focus-visible {
+    background: rgba(255,255,255,0.92);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.18);
     color: #333;
+}
+/* Side arrows on project pages (built by a script in head/custom.html from
+   the footer links). Same look as the homepage card arrows, but fixed to the
+   screen's middle; .is-disabled fades them out once the footer is in view. */
+.tile-scroll-arrow.project-page-arrow {
+    position: fixed;
+    z-index: 900;
+    width: auto;
+    min-width: 44px;
+    padding: 0 12px;
+    border-radius: 22px;
+    justify-content: flex-start;
+    text-decoration: none;
+    transition: background 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+}
+/* The theme colors visited links teal; keep the arrow dark either way. */
+.tile-scroll-arrow.project-page-arrow:link,
+.tile-scroll-arrow.project-page-arrow:visited {
+    color: #333;
+}
+.project-page-arrow svg { flex: none; }
+.project-page-arrow--prev { left: 16px; }
+/* Right arrow: label sits before the icon, so it grows leftward from the edge */
+.project-page-arrow--next { right: 16px; flex-direction: row-reverse; }
+/* Hover/focus: the circle stretches into a pill that names where it goes */
+.project-page-arrow__label {
+    max-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    opacity: 0;
+    font-size: 12px;
+    font-weight: 400;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    transition: max-width 0.3s ease, opacity 0.2s ease, margin 0.3s ease;
+}
+.project-page-arrow:hover .project-page-arrow__label,
+.project-page-arrow:focus-visible .project-page-arrow__label {
+    max-width: 180px;
+    opacity: 1;
+}
+.project-page-arrow--prev:hover .project-page-arrow__label,
+.project-page-arrow--prev:focus-visible .project-page-arrow__label { margin: 0 4px 0 8px; }
+.project-page-arrow--next:hover .project-page-arrow__label,
+.project-page-arrow--next:focus-visible .project-page-arrow__label { margin: 0 8px 0 4px; }
+@media (prefers-reduced-motion: reduce) {
+    .project-page-arrow__label { transition: none; }
+}
+body.page-leaving .project-page-arrow {
+    opacity: 0;
+}
+/* Only shown when there is side margin to sit in: the content column is
+   1080px wide with no padding of its own, and each arrow needs about 76px
+   (16px gap + 44px + room). Narrower, they would cover the text, and the
+   footer pagination is enough. */
+@media (max-width: 1239px) {
+    .tile-scroll-arrow.project-page-arrow { display: none; }
 }
 
 /* Project intro two-column layout (sidebar variant) */
@@ -1148,6 +1602,38 @@ a.hero-tile:hover { color: rgba(255,255,255,.75); text-decoration: none !importa
 }
 .info-grid__contact {
     grid-area: contact;
+}
+/* Contact buttons: slate blue (#475569, white text 7.6:1), same slate as the page's gradient */
+.gi-links {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.gi-button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 18px;
+    border-radius: 999px;
+    background-color: #475569;
+    color: #fff !important;
+    font-size: 0.85em;
+    text-decoration: none !important;
+    transition: background-color 0.2s ease, transform 0.2s ease;
+}
+.gi-button i {
+    width: 1.2em;
+    text-align: center;
+    font-size: 1.1em;
+}
+.gi-button:hover,
+.gi-button:focus-visible {
+    background-color: #334155;
+    transform: translateY(-1px);
+}
+.gi-button:focus-visible {
+    outline: 2px solid #B8963A;
+    outline-offset: 2px;
 }
 @media (max-width: 640px) {
     .info-grid {

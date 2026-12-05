@@ -156,6 +156,52 @@ body.page--outside .masthead { z-index: 1100; }
   object-fit: cover;
   border-radius: 0;
 }
+/* "Recently Read: ..." / "Recently Listened: ..." speech bubbles: black,
+   with a caret pointing down at the cover, always shown, bobbing gently up
+   and down like they're floating on water. layoutBook() / layoutMusic()
+   pin them just above the cover's top edge (placeArtTip()). */
+.out-art-tip {
+  position: absolute; left: 0; top: 0;
+  z-index: 2;
+  pointer-events: none;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  box-sizing: border-box;
+  text-align: center;
+  text-wrap: balance;
+  padding: 9px 16px;
+  border-radius: 14px;
+  background: #151515;
+  color: #fff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.15);
+  font-size: 0.85rem; font-weight: 600; line-height: 1.2;
+  translate: -50% 0;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+.out-art-tip::after {
+  content: "";
+  position: absolute;
+  left: 50%; top: 100%;
+  margin-left: -8px;
+  border: 8px solid transparent;
+  border-top-color: #151515;
+  border-bottom: 0;
+}
+.out-book.is-active .out-art-tip,
+.out-music.is-active .out-art-tip {
+  opacity: 1;
+  transition-delay: 0.5s;
+  animation: out-tip-float 3.2s ease-in-out infinite;
+}
+@keyframes out-tip-float {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-7px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .out-book.is-active .out-art-tip,
+  .out-music.is-active .out-art-tip { animation: none; }
+}
 /* Spine: a soft crease near the left edge so it reads as a book. */
 .out-book-cover::after {
   content: ""; position: absolute; inset: 0;
@@ -587,6 +633,12 @@ body.page--outside .masthead { z-index: 1100; }
   transition: opacity 0.5s ease;
 }
 .out-photo img.loaded { opacity: 1; }
+/* Hover (mouse only): the photo zooms in slightly inside its tile, a hint
+   that it opens. Not on the opened photo. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .out-photo img { transition: opacity 0.5s ease, transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .out-photo:not(.is-open):hover img.loaded { transform: scale(1.05); }
+}
 /* Tap a photo to open it bigger, in its own shape (column/row spans set
    by the script); tap again, or another photo, to close it. */
 /* Freeform mix: some photos take more room, shaped like the photo (wide
@@ -596,6 +648,33 @@ body.page--outside .masthead { z-index: 1100; }
 .out-photo--wide { grid-column: span 2; }
 .out-photo--tall { grid-row: span 8; }
 .out-photo--big  { grid-column: span 2; grid-row: span 8; }
+/* Opened photo: a round button in its bottom-right corner that opens the
+   photo's page on Flickr in a new tab. Hidden (and so not focusable) while
+   the photo is closed. */
+.out-photo-link {
+  position: absolute; bottom: 12px; right: 12px;
+  z-index: 2;
+  width: 38px; height: 38px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  background: rgba(21, 21, 21, 0.78);
+  color: #fff !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  text-decoration: none !important;
+  cursor: pointer;
+  opacity: 0; visibility: hidden;
+  transform: scale(0.9);
+  transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.2s ease, visibility 0s linear 0.2s;
+}
+.out-photo.is-open .out-photo-link {
+  opacity: 1; visibility: visible; transform: none;
+  transition: opacity 0.3s ease 0.3s, transform 0.3s ease 0.3s, background-color 0.2s ease, visibility 0s;
+}
+.out-photo-link:hover { background: rgba(0, 0, 0, 0.92); }
+.out-photo-link:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .out-photo-link, .out-photo.is-open .out-photo-link { transition: none; transform: none; }
+}
 .out-photo { cursor: zoom-in; -webkit-tap-highlight-color: transparent; }
 .out-photo.is-open { cursor: zoom-out; }
 ::view-transition-group(out-photo-a),
@@ -1080,6 +1159,7 @@ body.page-loaded .out-dock { opacity: 1; }
     <div class="out-book-cover" id="out-book-cover">
       <img src="{{ site.data.reading.cover | relative_url }}" alt="Cover of {{ site.data.reading.title | escape }} by {{ site.data.reading.author | escape }}">
     </div>
+    <div class="out-art-tip" id="out-book-tip">Recently Read: {{ site.data.reading.title | escape }}</div>
   </div>
   {% endif %}
   {% if site.data.listening.album %}
@@ -1087,6 +1167,7 @@ body.page-loaded .out-dock { opacity: 1; }
     <div class="out-album" id="out-album">
       <img id="out-music-art" crossorigin="anonymous" alt="{{ site.data.listening.album | escape }} by {{ site.data.listening.artist | escape }}">
     </div>
+    <div class="out-art-tip" id="out-music-tip">Recently Listened: {{ site.data.listening.album | escape }}</div>
   </div>
   {% endif %}
   <div class="out-weather" id="out-weather" aria-hidden="true">
@@ -1566,6 +1647,15 @@ body.page-loaded .out-dock { opacity: 1; }
     album.style.left = Math.round(p.tl[0] + (areaW - size) / 2) + 'px';
     album.style.top = Math.round(p.tl[1] + (areaH - size) / 2) + 'px';
     centerGlow(musicLayer, album);
+    placeArtTip('out-music-tip', p.tl[0] + areaW / 2, p.tl[1] + (areaH - size) / 2);
+  }
+  // Speech bubble above a cover: centered on x, its caret tip (8px) just
+  // over the cover's top edge.
+  function placeArtTip(id, x, coverTop) {
+    var tip = document.getElementById(id);
+    if (!tip) return;
+    tip.style.left = Math.round(x) + 'px';
+    tip.style.top = Math.round(coverTop - tip.offsetHeight - 8 + 4) + 'px';
   }
   if (MUSIC) {
     var norm = function (t) { return (t || '').toLowerCase().replace(/[^a-z0-9]/g, ''); };
@@ -2034,6 +2124,15 @@ body.page-loaded .out-dock { opacity: 1; }
         img.src = sizes[0][1];
         img.addEventListener('load', function () { img.classList.add('loaded'); });
         a.appendChild(img);
+        // Opened photo: link out to its Flickr page (bottom-right corner).
+        var link = document.createElement('a');
+        link.className = 'out-photo-link';
+        link.href = 'https://www.flickr.com/photos/' + (p.owner || FLICKR_USER_ID) + '/' + p.id + '/';
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.setAttribute('aria-label', 'Open ' + (p.title ? '"' + p.title + '"' : 'this photo') + ' on Flickr');
+        link.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>';
+        a.appendChild(link);
         photoGrid.appendChild(a);
       });
       if (photoGrid.children.length) document.getElementById('out-photos-foot').hidden = false;
@@ -2190,11 +2289,13 @@ body.page-loaded .out-dock { opacity: 1; }
     });
   }
   photoGrid.addEventListener('click', function (e) {
+    if (e.target.closest('.out-photo-link')) return; // opens Flickr instead
     var t = e.target.closest('.out-photo');
     if (t) togglePhoto(t);
   });
   photoGrid.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.target.closest('.out-photo-link')) return;
     var t = e.target.closest('.out-photo');
     if (t) { e.preventDefault(); togglePhoto(t); }
   });
@@ -2224,6 +2325,7 @@ body.page-loaded .out-dock { opacity: 1; }
     bookCover.style.left = Math.round(p.tl[0] + (areaW - w) / 2) + 'px';
     bookCover.style.top = Math.round(p.tl[1] + (areaH - h) / 2) + 'px';
     centerGlow(bookLayer, bookCover);
+    placeArtTip('out-book-tip', p.tl[0] + areaW / 2, p.tl[1] + (areaH - h) / 2);
   }
   if (bookCover) {
     var coverImg = bookCover.querySelector('img');
